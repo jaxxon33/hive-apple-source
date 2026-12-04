@@ -316,6 +316,7 @@ struct HiveHomeView: View {
                 #if HIVE2
                 Button("New Thread") { showNewThread = true }
                     .hiveComposerPresentation(isPresented: $showNewThread) { NewThreadView() }
+                    .disabled(store.cachedInboxAt != nil)
                 #if os(tvOS)
                 Button("Jobs") { path.append(.jobs) }.accessibilityIdentifier("jobs-open")
                 #endif
@@ -348,6 +349,11 @@ struct HiveHomeView: View {
             #endif
             CountsBar(path: $path)
             if AppIdentity.showsTelemetry { TelemetryView() }
+            if let updated = store.cachedInboxAt {
+                Text("Saved inbox · Updated \(updated, format: .relative(presentation: .named))")
+                    .hiveFont(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if let error = store.error { Text(error).foregroundStyle(.red) }
             if store.payload == nil && store.error == nil { ProgressView("Loading the hive…") }
         }

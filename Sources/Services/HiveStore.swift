@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import SwiftUI
 
 /// App state: the latest triage payload, the device's pairing, and actions.
@@ -9,12 +10,20 @@ final class HiveStore: ObservableObject {
     @Published private(set) var baseURLString: String
     @Published private(set) var needsOwnerSetup = false
     private var connectionGeneration = UUID()
+    private var inboxReadGeneration = 0
     var connectionID: UUID { connectionGeneration }
     init() {
         ServerBinding.prepareLegacy()
         baseURLString = UserDefaults.standard.string(forKey: "baseURL") ?? Self.defaultBaseURL
         needsOwnerSetup = UserDefaults.standard.bool(forKey: "hive2.setup.pending." + baseURLString)
         hasGx10 = UserDefaults.standard.bool(forKey: Self.gx10SeenKey + baseURLString)
+        #if HIVE2
+        if hasServer, let key = inboxKey(for: client.baseURL, credential: DeviceToken.load(for: client.baseURL)),
+           let saved = InboxSnapshot.appCache?.load(using: key) {
+            payload = saved.payload
+            cachedInboxAt = saved.savedAt
+        }
+        #endif
     }
     var hasServer: Bool { (try? ServerAddress.normalize(baseURLString)).map { !$0.isEmpty } == true }
 
@@ -28,6 +37,7 @@ final class HiveStore: ObservableObject {
         pairing = nil; pairingError = nil; scope = nil; deviceLabel = nil
         payload = nil; usage = nil; gx10 = nil; error = nil; notice = nil; undoOffer = nil
         #if HIVE2
+        clearSavedInbox()
         let wasActive = activityTask != nil
         setActivityActive(false)
         imageMediaHost = nil; imageMediaBaseURL = nil
@@ -51,6 +61,7 @@ final class HiveStore: ObservableObject {
         }
     }
     @Published private(set) var payload: TriagePayload?
+    @Published private(set) var cachedInboxAt: Date?
     @Published private(set) var error: String?
     @Published private(set) var scope: String?          // nil = not paired, "view" or "triage"
     @Published private(set) var deviceLabel: String?
@@ -129,7 +140,21 @@ final class HiveStore: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "hive2.setup.pending." + baseURLString)
     }
 
-    var canTriage: Bool { scope == "triage" }
+    var canTriage: Bool { scope == "triage" && cachedInboxAt == nil }
+
+    #if HIVE2
+    private func inboxKey(for server: URL, credential: String?) -> SymmetricKey? {
+        guard let credential, !credential.isEmpty, let pin = try? ServerTrust.pin(server),
+              let owner = pin.owner else { return nil }
+        return InboxSnapshot.key(server: server, installation: pin.installation, owner: owner, token: credential)
+    }
+
+    private func clearSavedInbox() {
+        InboxSnapshot.appCache?.remove()
+        payload = nil
+        cachedInboxAt = nil
+    }
+    #endif
 
     /// Hive 2 puts the latest activity first; original Hive retains its order.
     var channels: [TriageChannel] {
@@ -241,23 +266,46 @@ final class HiveStore: ObservableObject {
         #endif
         guard hasServer else { return }
         let generation = connectionGeneration
+        inboxReadGeneration += 1
+        let read = inboxReadGeneration
         let client = self.client
         let credential = DeviceToken.load(for: client.baseURL)
         do {
             let status = try await client.deviceStatus()
-            guard generation == connectionGeneration, credential == DeviceToken.load(for: client.baseURL) else { return }
+            guard generation == connectionGeneration, read == inboxReadGeneration,
+                  credential == DeviceToken.load(for: client.baseURL) else { return }
             scope = status.paired ? status.scope : nil
             deviceLabel = status.label
-            if !status.paired, DeviceToken.load(for: client.baseURL) != nil { DeviceToken.clear(for: client.baseURL) }
+            if !status.paired, credential != nil {
+                DeviceToken.clear(for: client.baseURL)
+                #if HIVE2
+                clearSavedInbox()
+                #endif
+            }
+            let triageCredential = DeviceToken.load(for: client.baseURL)
             let fresh = try await client.triage()
-            guard generation == connectionGeneration else { return }
+            guard generation == connectionGeneration, read == inboxReadGeneration,
+                  triageCredential == DeviceToken.load(for: client.baseURL) else { return }
             payload = fresh
+            cachedInboxAt = nil
             error = nil
             #if HIVE2
+            if status.paired, let key = inboxKey(for: client.baseURL, credential: triageCredential) {
+                try? InboxSnapshot.appCache?.save(fresh, using: key)
+            }
             await refreshDesktop()
             #endif
         } catch {
-            guard generation == connectionGeneration else { return }
+            guard generation == connectionGeneration, read == inboxReadGeneration else { return }
+            #if HIVE2
+            if let failure = error as? APIError, [401, 403].contains(failure.status) {
+                clearSavedInbox()
+                scope = nil
+            } else if let failure = error as? ServerTrust.Failure, case .identityChanged = failure {
+                clearSavedInbox()
+                scope = nil
+            }
+            #endif
             self.error = error.localizedDescription
         }
     }
@@ -330,7 +378,17 @@ final class HiveStore: ObservableObject {
     }
 
     func paired(token: String, scope: String, label: String?, server: URL? = nil) throws {
-        try DeviceToken.save(token, for: server ?? client.baseURL)
+        let address = server ?? client.baseURL
+        #if HIVE2
+        let previous = DeviceToken.load(for: address)
+        #endif
+        try DeviceToken.save(token, for: address)
+        #if HIVE2
+        if address == client.baseURL, previous != token {
+            inboxReadGeneration += 1
+            clearSavedInbox()
+        }
+        #endif
         self.scope = scope
         deviceLabel = label
         Task { await refresh() }
@@ -338,8 +396,10 @@ final class HiveStore: ObservableObject {
 
     func unpairLocally() {
         DeviceToken.clear()
+        inboxReadGeneration += 1
         scope = nil
         #if HIVE2
+        clearSavedInbox()
         desktopWatch = Desktop.drop(desktopWatch)
         publishDesktop()
         #endif
@@ -349,6 +409,10 @@ final class HiveStore: ObservableObject {
     /// `undoRoot`, an Undo toast follows a success.
     @discardableResult
     func perform(_ label: String, undoRoot: String? = nil, _ work: @escaping (HiveClient) async throws -> Void) async -> Bool {
+        guard cachedInboxAt == nil else {
+            notice = "Connect to the server to make changes."
+            return false
+        }
         do {
             try await work(client)
             notice = label
