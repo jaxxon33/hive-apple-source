@@ -45,3 +45,31 @@ final class ActivityOrderTests: XCTestCase {
         XCTAssertEqual(ActivityOrder.threads(tiedThreads).map(\.id), ["a", "b"])
     }
 }
+
+final class InboxSnapshotTests: XCTestCase {
+    func testSavedInboxIsPrivateAndBoundToTheVerifiedPairing() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = InboxSnapshot(file: directory.appendingPathComponent("inbox.snapshot"))
+        let server = try XCTUnwrap(URL(string: "https://hive.example.test"))
+        let payload = TriagePayload(revision: 1, generatedAt: "", needsYou: 0,
+                                    counts: TriageCounts(decisions: 0, done: 0, unclassified: 0,
+                                                        waiting: 0, seedsDue: 0, suggestedSettles: nil),
+                                    threads: [], channels: [])
+        let key = InboxSnapshot.key(server: server, installation: "first", owner: "owner", token: "device")
+        let other = InboxSnapshot.key(server: server, installation: "first", owner: "owner", token: "other-device")
+        let replaced = InboxSnapshot.key(server: server, installation: "second", owner: "owner", token: "device")
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        try cache.save(payload, using: key, now: now)
+        XCTAssertEqual(cache.load(using: key, now: now)?.payload.revision, 1)
+        XCTAssertThrowsError(try JSONDecoder().decode(InboxSnapshot.Entry.self, from: Data(contentsOf: cache.file)))
+        XCTAssertNil(cache.load(using: other, now: now))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.file.path))
+
+        try cache.save(payload, using: key, now: now)
+        XCTAssertNil(cache.load(using: replaced, now: now))
+        try cache.save(payload, using: key, now: now)
+        XCTAssertNil(cache.load(using: key, now: now.addingTimeInterval(7 * 24 * 60 * 60 + 1)))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.file.path))
+    }
+}

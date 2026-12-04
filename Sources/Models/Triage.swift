@@ -1,7 +1,8 @@
 import Foundation
+import CryptoKit
 
 /// Subset of buzz-ui's `TriagePayload` (lib/buzz/triage.ts) that the TV uses.
-struct TriagePayload: Decodable {
+struct TriagePayload: Codable {
     let revision: Int
     let generatedAt: String
     let needsYou: Int
@@ -10,7 +11,7 @@ struct TriagePayload: Decodable {
     let channels: [TriageChannel]
 }
 
-struct TriageCounts: Decodable {
+struct TriageCounts: Codable {
     let decisions: Int
     let done: Int
     let unclassified: Int
@@ -19,21 +20,21 @@ struct TriageCounts: Decodable {
     let suggestedSettles: Int?
 }
 
-enum TriageStatus: String, Decodable {
+enum TriageStatus: String, Codable {
     case needsYou = "needs_you"
     case inFlight = "in_flight"
     case snoozed
     case settled
 }
 
-struct StatusCounts: Decodable {
+struct StatusCounts: Codable {
     let needs_you: Int
     let in_flight: Int
     let snoozed: Int
     let settled: Int
 }
 
-struct TriageChannel: Decodable, Identifiable, Hashable {
+struct TriageChannel: Codable, Identifiable, Hashable {
     let channelId: String
     let channelName: String
     let channelType: String
@@ -48,14 +49,14 @@ struct TriageChannel: Decodable, Identifiable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(channelId) }
 }
 
-struct Waiting: Decodable {
+struct Waiting: Codable {
     let since: String
     let due: String
     let overdue: Bool
     let source: String
 }
 
-struct Proposal: Decodable {
+struct Proposal: Codable {
     let id: String
     let verdict: String
     let reason: String
@@ -68,7 +69,7 @@ struct Proposal: Decodable {
     var offersSettle: Bool { verdict == "settle" && !stale && blocked != true }
 }
 
-struct TriageThread: Decodable, Identifiable, Hashable {
+struct TriageThread: Codable, Identifiable, Hashable {
     let rootId: String
     let channelId: String
     let channelName: String
@@ -97,6 +98,62 @@ struct TriageThread: Decodable, Identifiable, Hashable {
 
     static func == (a: TriageThread, b: TriageThread) -> Bool { a.rootId == b.rootId }
     func hash(into hasher: inout Hasher) { hasher.combine(rootId) }
+}
+
+/// A single disposable inbox saved for the active installation and pairing.
+struct InboxSnapshot {
+    struct Entry: Codable {
+        let savedAt: Date
+        let payload: TriagePayload
+    }
+
+    let file: URL
+    private static let maximumAge: TimeInterval = 7 * 24 * 60 * 60
+
+    static func isFresh(_ savedAt: Date, now: Date = .now) -> Bool {
+        let age = now.timeIntervalSince(savedAt)
+        return age >= 0 && age <= maximumAge
+    }
+
+    static var appCache: Self? {
+        guard let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+              let bundle = Bundle.main.bundleIdentifier else { return nil }
+        return Self(file: directory.appendingPathComponent(bundle, isDirectory: true)
+            .appendingPathComponent("inbox.snapshot"))
+    }
+
+    static func key(server: URL, installation: String?, owner: String, token: String) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: Data(token.utf8)),
+            salt: Data(server.absoluteString.utf8),
+            info: Data("Hive inbox v1:\(installation ?? ""):\(owner)".utf8),
+            outputByteCount: 32
+        )
+    }
+
+    func load(using key: SymmetricKey, now: Date = .now) -> Entry? {
+        guard let bytes = try? Data(contentsOf: file) else { return nil }
+        do {
+            let data = try AES.GCM.open(AES.GCM.SealedBox(combined: bytes), using: key)
+            let entry = try JSONDecoder().decode(Entry.self, from: data)
+            if Self.isFresh(entry.savedAt, now: now) { return entry }
+        } catch {
+            // A snapshot from another pairing or a damaged file can be rebuilt.
+        }
+        remove()
+        return nil
+    }
+
+    func save(_ payload: TriagePayload, using key: SymmetricKey, now: Date = .now) throws {
+        let directory = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let bytes = try JSONEncoder().encode(Entry(savedAt: now, payload: payload))
+        guard let sealed = try AES.GCM.seal(bytes, using: key).combined else { return }
+        try sealed.write(to: file, options: .atomic)
+    }
+
+    func remove() { try? FileManager.default.removeItem(at: file) }
 }
 
 /// `GET /api/triage/thread?root=` (lib/buzz/triage-server.ts `ThreadRead`).
