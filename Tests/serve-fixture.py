@@ -180,7 +180,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/chat/config":
             data = dict(ownerPubkey="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
                         nip98EventsUrl="http://127.0.0.1:18762/events", relayUrl="ws://127.0.0.1:18762",
-                        mediaHost="relay.example" if image_fixture else "http://127.0.0.1:18762")
+                        mediaHost="relay.example" if image_fixture else "http://127.0.0.1:18762",
+                        usageConfigured=not bool(os.getenv("HIVE_FIXTURE_NO_TELEMETRY")))
         elif self.path == "/api/agents":
             data = dict(agents=[dict(pubkey="0" * 64, displayName="Fixture Agent", archived=False)])
         elif self.path.startswith("/api/channels/") and self.path.endswith("/members"):
@@ -208,7 +209,9 @@ class Handler(BaseHTTPRequestHandler):
                     dict(label="5h window", value=20, unit="percent"),
                     dict(label="1wk window", value=100, unit="percent")]),
                 dict(id="cursor-grok-bot", label="Grok", status="ok", scope="Cycle ledger", note="No weekly percentage reported", metrics=[
-                    dict(label="Model-cost equivalent", value=12.34, unit="usd")])])
+                    dict(label="Model-cost equivalent", value=12.34, unit="usd")]),
+                dict(id="fixture-metrics", label="Example feed", status="ok", scope="", note="", metrics=[
+                    dict(label="Monthly", value=28, unit="percent")])])
         elif self.path == "/api/routines":
             data = dict(routines=[
                 dict(id="routine-morning", name="Morning backups", ownerPubkey="7" * 64, channelId=channels[0]["channelId"],

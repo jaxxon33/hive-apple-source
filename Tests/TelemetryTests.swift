@@ -8,6 +8,7 @@ final class TelemetryTests: XCTestCase {
         app.launch()
         let quota = app.buttons["quota-codex"]
         XCTAssertTrue(quota.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["quota-fixture-metrics"].exists)
         XCTAssertTrue(quota.label.contains("1wk window 100% used"), "Home shows the longest window, so an exhausted week is never hidden: " + quota.label)
         XCTAssertFalse(quota.label.contains("5h window"), "A 5h window under 80% stays on the detail screen")
         #if HIVE2
@@ -54,11 +55,11 @@ final class TelemetryTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-baseURL", "http://127.0.0.1:18763"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Quotas unavailable"].waitForExistence(timeout: 20))
-        // A server that has never sent a GPU sample (a new owner's server) has no GPU row.
-        XCTAssertFalse(app.descendants(matching: .any)["gpu-usage"].firstMatch.exists)
         let grid = app.scrollViews["hive-grid"]
         XCTAssertTrue(grid.buttons.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.staticTexts["Quotas unavailable"].exists)
+        XCTAssertFalse(app.buttons["quota-codex"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["gpu-usage"].firstMatch.exists)
         XCTAssertEqual(grid.buttons.count, 30)
         app.buttons["Next"].tap()
         XCTAssertTrue(app.staticTexts["Codex"].waitForExistence(timeout: 10))

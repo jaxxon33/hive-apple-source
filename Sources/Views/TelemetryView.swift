@@ -8,7 +8,8 @@ struct TelemetryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             attentionLegend.hiveFont(.caption2)
-            WrapLayout(spacing: 4) {
+            if store.usageConfigured {
+                WrapLayout(spacing: 4) {
                     ForEach(store.usage?.headerProviders ?? []) { provider in
                         Button {
                             selectedProvider = provider
@@ -21,6 +22,7 @@ struct TelemetryView: View {
                     if store.usage == nil {
                         Text("Quotas unavailable").hiveFont(.caption).foregroundStyle(.secondary)
                     }
+                }
             }
             if store.hasGx10 {
                 TimelineView(.periodic(from: .now, by: 5)) { context in
@@ -102,7 +104,7 @@ private struct GPUUsageBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("GX10 GPU").fontWeight(.semibold)
+                Text("GPU").fontWeight(.semibold)
                 Spacer()
                 Text(value.map { "\(Int($0.rounded()))%" } ?? "Unavailable")
                     .monospacedDigit()
@@ -119,7 +121,7 @@ private struct GPUUsageBar: View {
             .frame(height: 8)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("GX10 GPU usage")
+        .accessibilityLabel("GPU usage")
         .accessibilityValue(value.map { "\(Int($0.rounded()))%" } ?? "Unavailable")
         .accessibilityIdentifier("gpu-usage")
     }

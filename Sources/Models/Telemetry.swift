@@ -6,9 +6,7 @@ struct UsagePayload: Decodable {
     let providers: [UsageProvider]
 
     var headerProviders: [UsageProvider] {
-        let order = ["claude-code", "codex", "cursor", "cursor-grok-bot", "antigravity"]
-        return providers.filter { $0.status == "ok" && order.contains($0.id) }
-            .sorted { order.firstIndex(of: $0.id)! < order.firstIndex(of: $1.id)! }
+        providers.filter { $0.status == "ok" }
     }
 }
 
