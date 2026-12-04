@@ -1,0 +1,251 @@
+"""Deterministic, local-only API for simulator UI tests (port 18761)."""
+import json
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs
+import os
+from datetime import datetime, timezone, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+tools_fixture = bool(os.getenv("HIVE_FIXTURE_TOOLS"))
+
+now = datetime.now(timezone.utc).isoformat()
+channels = [dict(channelId=f"channel-{i}", channelName=f"channel-{i:02}", channelType="channel",
+                 status="needs_you", counts=dict(needs_you=1, in_flight=0, snoozed=0, settled=0), lastAt=now)
+            for i in range(30)]
+channels[-1].update(status="settled", counts=dict(needs_you=0, in_flight=0, snoozed=0, settled=1))
+thread = dict(rootId="root", channelId="channel-0", channelName="channel-00", channelType="channel",
+              rootAt=now, rootSnippet="Long post reader fixture", lastId="long-post", lastAt=now,
+              lastLabel="Codex", lastSnippet="Long post reader fixture", status="needs_you",
+              reportKind="question", count=1)
+content = "START OF LONG POST\n\n" + "\n\n".join(
+    f"Paragraph {i}. **Bold text**, @Paul and ordinary words stay together in a continuous post. "
+    "The remote should scroll through this text without separate boxes or repeated author labels."
+    for i in range(1, 21)) + "\n\nEND OF LONG POST"
+
+cell_text_fixture = bool(os.getenv("HIVE_FIXTURE_CELL_TEXT"))
+if cell_text_fixture:
+    channels = [dict(channels[0], channelName="ui")]
+    cell_threads = [
+        dict(thread, rootId="car-adapter", rootSnippet="Find me a 12v car cigarette adapter and usb c cable that will power my new starlink mini", reportKind="done"),
+        dict(thread, rootId="network-audit", rootSnippet="I want to tighten up security of my home network. I want a full audit and consider doing some upgrades.", reportKind="question", title="Home network security audit")
+    ]
+
+recent_fixture = bool(os.getenv("HIVE_FIXTURE_RECENT"))
+if recent_fixture:
+    older = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    middle = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    channels = [dict(channels[0], channelId="alpha", channelName="Alpha", lastAt=older),
+                dict(channels[1], channelId="zulu", channelName="Zulu", channelType="dm", lastAt=now)]
+    recent_threads = [dict(thread, rootId="new-root", channelId="zulu", rootAt=middle, lastAt=middle,
+                           rootSnippet="Newer root"),
+                      dict(thread, rootId="old-root", channelId="zulu", rootAt=older, lastAt=now,
+                           rootSnippet="Newest reply")]
+
+image_fixture = bool(os.getenv("HIVE_FIXTURE_IMAGES"))
+image_url = "https://relay.example/media/" + "a" * 64 + ".png"
+if image_fixture:
+    content = "Screenshot attached."
+
+settle_fixture = bool(os.getenv("HIVE_FIXTURE_SETTLE"))
+settled = False
+archived_woken = False
+working_fixture = bool(os.getenv("HIVE_FIXTURE_WORKING"))
+working = True
+settle_events = [dict(id=f"post-{i}", label="Codex", createdAt=now,
+                      content=f"Post {i}\n\n" + content, mentionsOwner=True) for i in range(4)]
+
+chat_fixture = bool(os.getenv("HIVE_FIXTURE_CHAT"))
+desktop_fixture = bool(os.getenv("HIVE_FIXTURE_DESKTOP"))
+chat_owner = f"{20:064x}"
+chat_events = [dict(id=f"chat-{i}", pubkey=f"{20+i:064x}", label=label, createdAt=now, content=text, mentionsOwner=i != 0)
+               for i, (label, text) in enumerate([
+    ("Owner", "Can we distinguish the sample agents by colour?"),
+    ("Agent A", "Yes. Each agent keeps an identity colour.\n\n| Agent | Hue | Tiles |\n|:---|---:|:---:|\n| Agent B | 135 | yes |\n| Agent D | 90 | yes |\n\n- Owner posts stay neutral\n- Compare the client palettes"),
+    ("Agent B", "The tiles show each agent's colour."),
+    ("Agent C", "The clients can use the same palette."),
+    ("Agent D", "The owner has a separate style.")])]
+if chat_fixture:
+    thread = dict(thread, title="Agent bubble colours", lastId="chat-4", count=len(chat_events), reportKind="question")
+
+quick_root, quick_ask, open_question = "d" * 64, "e" * 64, "f" * 64
+quick_owner = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+quick_thread = dict(thread, rootId=quick_root, channelId="channel-1", channelName="channel-01",
+                    rootSnippet="Quick reply fixture", lastId=quick_ask, count=2)
+quick_events = [dict(id=event_id, pubkey=f"{1:064x}", label="Other Agent 01", createdAt=now,
+                     content=text, mentionsOwner=True)
+                for event_id, text in [
+                    (open_question, "Which build?\nStatus: question"),
+                    (quick_ask, "Run the checks?\nChoices: Yes / No\nStatus: question")]]
+
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        global settled, archived_woken
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        if tools_fixture and self.path == "/api/auth/device":
+            data = dict(userCode="TESTCODE", deviceCode="fixture-device", expiresAt=now) if body.get("action") == "start" else (dict(status="pending") if os.getenv("HIVE_FIXTURE_PAIRING_PENDING") else dict(status="approved", token="public-tools-fixture-token", scope="triage", label="Fixture device"))
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(json.dumps(data).encode()); return
+        if settle_fixture and self.path == "/api/triage" and body.get("action") == "wake":
+            ids = body.get("rootIds") or []
+            if "root" in ids:
+                settled = False
+            if "root-b" in ids:
+                archived_woken = True
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b"{}")
+            return
+        if settle_fixture and self.path == "/api/triage" and body == dict(action="undo", rootIds=["root"]):
+            reply = {} if settled else dict(refused=["root"])
+            settled = False
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(reply).encode())
+            return
+        if not settle_fixture or self.path != "/api/triage" or body != dict(
+                action="settle", items=[dict(rootId="root", upTo="post-3", upToAt=now)]):
+            self.send_error(400, "Wrong settlement bookmark")
+            return
+        settled = True
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+    def do_GET(self):
+        global settled, working, archived_woken
+        if tools_fixture and self.path == "/api/setup/status":
+            data = dict(mode="normal", claimed=True, ownerSource="config", installPubkey=None,
+                        owner="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+                        release="fixture", version=dict(version="1", commit="fixture"),
+                        capabilities=dict(bootstrap=["setup-status-v1", "owner-nip98-v1", "device-pairing-v1", "hosted-proxy-v1"],
+                                          hosted=dict(available=True, capabilities=["agent-create-request-id-v1", "provider-create-only-v1"], providerKinds=["openai-compatible"])))
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(json.dumps(data).encode()); return
+        if tools_fixture and self.path.startswith("/api/auth/device"):
+            data = dict(paired=self.headers.get("Authorization") == "Device public-tools-fixture-token", scope="triage", label="Fixture device")
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(json.dumps(data).encode()); return
+        if tools_fixture and self.path.startswith("/api/channels/") and self.path.endswith("/canvas"):
+            data = dict(content="Shared decision context\n\nThis is a synthetic canvas preview.", updatedAt=now)
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(json.dumps(data).encode()); return
+        if self.path.startswith("/api/reactions?"):
+            items = [dict(eventId="long-post", pubkey="a" * 64, emoji="👍"),
+                     dict(eventId="long-post", pubkey="a" * 64, emoji="👍"),
+                     dict(eventId="long-post", pubkey="b" * 64, emoji="👍"),
+                     dict(eventId="long-post", pubkey="b" * 64, emoji="💬"),
+                     dict(eventId="another-post", pubkey="b" * 64, emoji="❤️")] if tools_fixture else []
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(json.dumps(dict(items=items, truncated=False)).encode()); return
+        if self.path.startswith("/shared-link"):
+            body = b"<html><head><meta name='viewport' content='width=device-width'><title>Shared fixture link</title></head><body><h1>Shared fixture link</h1><p>Public synthetic share test.</p><a href='http://127.0.0.1:18762/shared-link-target'>Share this link</a></body></html>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body); return
+        if self.path.startswith("/test/working/") and working_fixture:
+            working = self.path.endswith("/on")
+            data = {}
+        elif self.path.startswith("/api/changes"):
+            moment = datetime.now(timezone.utc)
+            state = "1" if working_fixture and working else "0"
+            data = dict(cursor=state * 64, dataCursor="a" * 64,
+                        working=dict(generatedAt=moment.isoformat(), entries=[dict(channelId="channel-0", rootId="root", pubkey="0" * 64, expiresAt=(moment + timedelta(hours=1)).isoformat())] if state == "1" else []))
+            import time
+            time.sleep(1)
+        elif self.path.startswith("/api/search"):
+            # Server order is newest first; the app shows one row per thread.
+            def hit(event, root, channel, minutes):
+                at = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
+                return dict(eventId=event, rootId=root, channelId=channel, channelName=channel,
+                            label="Paul", createdAt=at, snippet="quota " + event)
+            data = dict(items=[hit("search-new", "root-b", "buzz-ui", 5), hit("search-mid", "root-a", "general", 60),
+                               hit("search-old-same-thread", "root-b", "buzz-ui", 120), hit("search-old", "root-c", "general", 600)])
+        elif self.path == "/api/working-agents":
+            moment = datetime.now(timezone.utc)
+            data = dict(generatedAt=moment.isoformat(), entries=[dict(channelId="channel-0", rootId="root", pubkey="0" * 64, expiresAt=(moment + timedelta(hours=1)).isoformat())] if working_fixture and working else [])
+        elif self.path.startswith("/api/triage/media") and image_fixture:
+            query = parse_qs(urlparse(self.path).query)
+            if query.get("root") != ["root"] or query.get("url") != [image_url]:
+                self.send_error(404); return
+            if query.get("thumb") == ["1"]:
+                self.send_error(404, "Older upload has no thumbnail"); return
+            image = Path(__file__).with_name("screenshot-fixture.png").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(image)))
+            self.end_headers(); self.wfile.write(image); return
+        elif self.path == "/test/reset" and settle_fixture:
+            settled = False
+            archived_woken = False
+            data = {}
+        elif self.path == "/api/chat/config":
+            data = dict(ownerPubkey="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+                        nip98EventsUrl="http://127.0.0.1:18762/events", relayUrl="ws://127.0.0.1:18762",
+                        mediaHost="relay.example" if image_fixture else "http://127.0.0.1:18762")
+        elif self.path == "/api/agents":
+            data = dict(agents=[dict(pubkey="0" * 64, displayName="Fixture Agent", archived=False)])
+        elif self.path.startswith("/api/channels/") and self.path.endswith("/members"):
+            # Many tiles, like a real project: the TV side column must not
+            # push the reader below the screen (Paul, 2026-11-07).
+            data = dict(members=[dict(pubkey="0" * 64, role="member", label="Fixture Agent")] +
+                        [dict(pubkey=f"{i:064x}", role="bot", label=f"Other Agent {i:02}") for i in range(1, 15)])
+        elif self.path.startswith("/api/auth/device"):
+            data = dict(paired=True, scope="triage") if settle_fixture else dict(paired=False)
+        elif self.path.startswith("/api/triage/thread"):
+            data = dict(ownerPubkey=chat_owner, events=chat_events, total=len(chat_events), truncated=False) if chat_fixture else \
+                dict(events=settle_events, total=4, truncated=False) if settle_fixture else dict(events=[dict(id="long-post", label="Codex", createdAt=now,
+                                     content=content, mentionsOwner=True, images=[image_url] if image_fixture else [])], total=1, truncated=False)
+            if tools_fixture and parse_qs(urlparse(self.path).query).get("root") == [quick_root]:
+                data = dict(ownerPubkey=quick_owner, events=quick_events, total=len(quick_events), truncated=False)
+        elif self.path.startswith("/api/triage"):
+            data = dict(revision=1, generatedAt=now, needsYou=1,
+                        counts=dict(decisions=1, done=0, unclassified=0, waiting=0, seedsDue=0),
+                        threads=([dict(thread, lastId="post-3", count=4, status="settled" if settled else "needs_you")] + ([dict(thread, rootId="root-b", channelId="channel-0", channelName="buzz-ui", rootSnippet="Archived search thread", lastId="post-3", count=4, status="needs_you")] if archived_woken else [])) if settle_fixture else (cell_threads if cell_text_fixture else (recent_threads if recent_fixture else [thread])), channels=channels)
+            if tools_fixture:
+                data["threads"].append(quick_thread)
+        elif self.path == "/api/usage" and not os.getenv("HIVE_FIXTURE_NO_TELEMETRY"):
+            data = dict(refreshedAt=now, cacheSeconds=300, providers=[
+                dict(id="codex", label="Codex", status="ok", scope="Account-wide quota", note="Two rolling windows", metrics=[
+                    dict(label="5h window", value=20, unit="percent"),
+                    dict(label="1wk window", value=100, unit="percent")]),
+                dict(id="cursor-grok-bot", label="Grok", status="ok", scope="Cycle ledger", note="No weekly percentage reported", metrics=[
+                    dict(label="Model-cost equivalent", value=12.34, unit="usd")])])
+        elif self.path == "/api/routines":
+            data = dict(routines=[
+                dict(id="routine-morning", name="Morning backups", ownerPubkey="7" * 64, channelId=channels[0]["channelId"],
+                     channelName=channels[0]["channelName"], text="@Fixture Agent check the backups", cron="0 20 * * *", interval=None,
+                     description="hive-routine v1 repeat=daily tz=UTC at=20:00", enabled=True, editable=True, revision="a" * 64,
+                     nextRunAt=now, updatedAt=now,
+                     lastRun=dict(status="completed", result="noReply", startedAt=now, error=None, messageId="b" * 64, replies=0)),
+                dict(id="routine-raw", name="Made elsewhere", ownerPubkey="7" * 64, channelId=None, channelName=None, text=None,
+                     cron="0 9 * * 1-5", interval=None, description=None, enabled=False, editable=False, revision=None,
+                     nextRunAt=None, updatedAt=None, lastRun=None)])
+        elif self.path == "/api/jobs":
+            data = dict(configured=True, collectedAt=now, jobs=[
+                dict(id="health", name="Worker health check", host="worker", schedule="Every minute", controllable=True, enabled=True, result="failed", lastRunAt=now, nextRunAt=now, error=None),
+                dict(id="stills", name="Scheduled snapshots", host="camera-host", schedule="Daily at 09:00 (UTC)", controllable=True, enabled=False, result="ok", lastRunAt=now, nextRunAt=None, error=None),
+                dict(id="disk", name="Build host disk check", host="build-host", schedule="Every 5 minutes", controllable=True, enabled=None, result="unknown", lastRunAt=None, nextRunAt=None, error="Host is unavailable")])
+        elif self.path == "/api/desktop" and desktop_fixture:
+            data = dict(enabled=True, state="agent", holder="Cursor", epoch="epoch-1", gen=4,
+                        persist_ok=False, uncontained=True, egress_ok=False, frame_capture="failed",
+                        resume_available=False, display=dict(instance_id="disp-a", name="Main"))
+        elif self.path == "/api/desktop/frame" and desktop_fixture:
+            self.send_response(502)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+            return
+        elif self.path == "/api/gx10/system" and not os.getenv("HIVE_FIXTURE_NO_TELEMETRY"):
+            data = dict(ok=True, stale=False, error=None, cpuPercent=42, gpuPercent=68,
+                        collectedAt=datetime.now(timezone.utc).isoformat())
+        else:
+            self.send_error(404)
+            return
+        body = json.dumps(data).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+ThreadingHTTPServer(("127.0.0.1", int(os.getenv("HIVE_FIXTURE_PORT", "18761"))), Handler).serve_forever()

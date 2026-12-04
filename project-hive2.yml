@@ -1,0 +1,492 @@
+# Hive 2 runs alongside Hive with its own application IDs and keychain token.
+# xcodegen generate --spec project-hive2.yml
+name: Hive2
+
+options:
+  bundleIdPrefix: au.net.x
+  deploymentTarget:
+    tvOS: "17.0"
+    macOS: "14.0"
+    watchOS: "10.0"
+  createIntermediateGroups: true
+
+packages:
+  P256K:
+    url: https://github.com/21-DOT-DEV/swift-secp256k1
+    exactVersion: 0.23.2
+
+targets:
+  Hive2TV:
+    dependencies:
+      - package: P256K
+    type: application
+    platform: tvOS
+    sources:
+      - path: Sources
+      - path: Resources/Hive2/tvOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2tv
+        PRODUCT_NAME: Hive2TV
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "3"
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+
+  Hive2Pad:
+    dependencies:
+      - package: P256K
+      - target: Hive2SharePad
+        embed: true
+      - target: Hive2WidgetPad
+        embed: true
+      - target: Hive2Watch
+        embed: true
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Sources
+      - path: Resources/Hive2/iOS
+    # Registers hive2:// so the Needs-you widget can open a thread, and the CarPlay scene. Xcode merges this with the generated keys.
+    info:
+      path: Resources/Hive2/iOS-Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: au.net.x.hive2pad
+            CFBundleURLSchemes: [hive2]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: Hive CarPlay
+                UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad
+        PRODUCT_NAME: Hive2Pad
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Resources/Hive2Pad.entitlements
+        INFOPLIST_KEY_HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2pad"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Approve signing a message with your Hive identity."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Save photos from posts to your library."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Take a photo to attach to a message."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Hear what needs you and dictate replies by voice. Audio is only used while a voice conversation is open."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Turn your spoken commands and replies into text for Hive."
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  # Physical first-owner acceptance uses its own app/container/keychain.
+  # It embeds no production extensions or Watch companion.
+  Hive2SetupTest:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Sources
+      - path: Resources/Hive2/iOS
+    dependencies:
+      - package: P256K
+    info:
+      path: Resources/Hive2/SetupTest-Info.plist
+      properties:
+        CFBundleDisplayName: "Hive Setup Test"
+        NSLocalNetworkUsageDescription: "Connect to the separate Hive setup test server on your local network."
+        HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2pad.setuptest"
+        NSFaceIDUsageDescription: "Approve signing with this separate Hive test identity."
+        NSPhotoLibraryAddUsageDescription: "Save test attachments to your library."
+        NSCameraUsageDescription: "Take a test attachment photo."
+        NSMicrophoneUsageDescription: "Dictate a test reply."
+        NSSpeechRecognitionUsageDescription: "Turn spoken test commands into text."
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.setuptest
+        PRODUCT_NAME: Hive2SetupTest
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2 HIVE_UI_TEST"
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Resources/Hive2SetupTest.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  # Companion Watch app (Milestone 0 of docs/plans/HIVE_VOICE_WATCH_CARPLAY.md).
+  # It only talks to Hive2Pad over WatchConnectivity, never to hive-api.
+  Hive2Watch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Watch
+      - path: Sources/WatchBridge/WatchProtocol.swift
+      - path: Sources/WatchBridge/WatchTriageExecutor.swift
+      - path: Sources/Models/Triage.swift
+      # The commit stamp, so scripts/verify-watch.sh can prove what was built.
+      - path: Sources/App/BuildInfo.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.watchkitapp
+        PRODUCT_NAME: Hive2Watch
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "4"
+        SWIFT_VERSION: "5.9"
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: au.net.x.hive2pad
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  Hive2WatchUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources: [Tests/WatchUITests.swift]
+    dependencies:
+      - target: Hive2Watch
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Hive2Watch
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.watchkitapp.uitests
+
+  Hive2Mac:
+    dependencies:
+      - package: P256K
+      - target: Hive2ShareMac
+        embed: true
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources
+      - path: Resources/Hive2/macOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac
+        PRODUCT_NAME: Hive2Mac
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Resources/Hive2Mac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        INFOPLIST_KEY_HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2mac"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  # Never run signed Mac fixtures under the installed app identity.
+  Hive2MacUITestHost:
+    dependencies:
+      - package: P256K
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources
+      - path: Resources/Hive2/macOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.uitesthost
+        PRODUCT_NAME: Hive2MacUITestHost
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2 HIVE_UI_TEST"
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Resources/Hive2MacUITestHost.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        INFOPLIST_KEY_HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2mac.uitesthost"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive UI Test Host"
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  Hive2TVUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/ReaderTests.swift, Tests/SettleReaderTests.swift, Tests/ScreenshotTests.swift, Tests/TVComposerTests.swift, Tests/WorkingUITests.swift, Tests/DesktopUITests.swift]
+    dependencies:
+      - target: Hive2TV
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Hive2TV
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2tv.uitests
+
+  Hive2PhoneUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Tests/HostedProviderUITests.swift, Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/DesktopUITests.swift, Tests/WorkingUITests.swift, Tests/SearchSnoozeUITests.swift, Tests/BubbleHeaderTests.swift, Tests/GridTests.swift, Tests/RecentGridTests.swift, Tests/TelemetryTests.swift, Tests/ComposerTests.swift, Tests/QuotaTests.swift, Tests/SettleReaderTests.swift, Tests/ReadingProgressTests.swift, Tests/ProgressCardsTests.swift, Sources/Models/ProgressCards.swift, Tests/ApprovalCardsTests.swift, Sources/Models/ApprovalCards.swift, Tests/ActivityOrderTests.swift, Tests/QuietProjectsTests.swift, Sources/Models/QuietProjects.swift, Tests/NextThreadTests.swift, Tests/PhotoPreviewTests.swift, Tests/FlatHexGridTests.swift, Sources/Views/FlatHexGridLayout.swift, Sources/Models/ActivityOrder.swift, Tests/MessageImagesTests.swift, Sources/Models/MessageImages.swift, Sources/Models/ThreadReadingProgress.swift, Sources/Models/ThreadOpenPosition.swift, Sources/Models/Telemetry.swift, Sources/Models/Triage.swift]
+    dependencies:
+      - target: Hive2Pad
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Hive2Pad
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.uitests
+
+  Hive2SigningTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Sources/Services/ServerAddress.swift, Sources/Models/HostedProviderDraft.swift, Tests/MarkdownBlocksTests.swift, Sources/Models/MarkdownBlocks.swift, Tests/ScheduledJobTests.swift, Sources/Models/ScheduledJob.swift, Tests/RoutineTests.swift, Sources/Models/Routine.swift, Tests/DesktopTests.swift, Sources/Models/Desktop.swift, Sources/Models/DesktopControlAddress.swift, Tests/AgentColourTests.swift, Sources/Models/AgentColour.swift, Tests/AttentionStateTests.swift, Sources/Models/AttentionState.swift,Tests/ShareContentTests.swift, Sources/Sharing/ShareContent.swift, Tests/ChatToolsTests.swift, Sources/Models/ChatTools.swift, Tests/SigningTests.swift, Tests/screenshot-fixture.png, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift, Sources/Signing/TVPosting.swift, Tests/WorkingActivityTests.swift, Sources/Models/WorkingActivity.swift, Tests/TVPostingPermissionTests.swift, Tests/RecipientOrderTests.swift, Sources/Models/RecipientOrder.swift, Tests/SearchOrderTests.swift, Tests/PushTests.swift, Sources/Models/Push.swift, Tests/WatchBridgeTests.swift, Tests/NeedsYouWidgetTests.swift, Sources/WatchBridge/NeedsYouWidget.swift, Sources/WatchBridge/WatchProtocol.swift, Sources/WatchBridge/WatchTriageExecutor.swift, Sources/Models/Triage.swift, Tests/VoiceConversationTests.swift, Tests/AgentReplyWatchTests.swift, Sources/Voice/AgentReplyWatch.swift, Tests/VoiceReportTests.swift, Tests/VoiceSpeechPolicyTests.swift, Sources/Voice/VoiceReport.swift, Sources/Voice/VoiceConversation.swift, Sources/Voice/VoiceSpeechPolicy.swift, Tests/CarPlayVoicePolicyTests.swift, Sources/Voice/CarPlayVoicePolicy.swift, Tests/ComposerDraftStoreTests.swift, Sources/Voice/ComposerDraftStore.swift]
+    dependencies:
+      - package: P256K
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2.signingtests
+
+  Hive2MacSigningTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources: [Sources/Models/Triage.swift, Sources/Services/ServerAddress.swift, Sources/Models/HostedProviderDraft.swift, Tests/ScheduledJobTests.swift, Sources/Models/ScheduledJob.swift, Tests/RoutineTests.swift, Sources/Models/Routine.swift, Tests/DesktopTests.swift, Sources/Models/Desktop.swift, Sources/Models/DesktopControlAddress.swift, Tests/AgentColourTests.swift, Sources/Models/AgentColour.swift, Tests/AttentionStateTests.swift, Sources/Models/AttentionState.swift,Tests/ShareContentTests.swift, Sources/Sharing/ShareContent.swift, Tests/ChatToolsTests.swift, Sources/Models/ChatTools.swift, Tests/SigningTests.swift, Tests/screenshot-fixture.png, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift, Sources/Signing/TVPosting.swift, Tests/WorkingActivityTests.swift, Sources/Models/WorkingActivity.swift, Tests/TVPostingPermissionTests.swift, Tests/RecipientOrderTests.swift, Sources/Models/RecipientOrder.swift, Tests/SearchOrderTests.swift, Tests/HexTextTests.swift, Sources/Views/HexText.swift]
+    dependencies:
+      - package: P256K
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.signingtests
+        CODE_SIGN_IDENTITY: "-"
+
+  Hive2MacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources: [Tests/PairingVisibilityUITests.swift, Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/DesktopUITests.swift]
+    dependencies:
+      - target: Hive2MacUITestHost
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Hive2MacUITestHost
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.uitests
+        CODE_SIGN_IDENTITY: "-"
+
+  Hive2TVSigningTests:
+    type: bundle.unit-test
+    platform: tvOS
+    sources: [Sources/Services/ServerAddress.swift, Sources/Models/HostedProviderDraft.swift, Tests/ScheduledJobTests.swift, Sources/Models/ScheduledJob.swift, Tests/RoutineTests.swift, Sources/Models/Routine.swift, Tests/DesktopTests.swift, Sources/Models/Desktop.swift, Sources/Models/DesktopControlAddress.swift, Tests/AgentColourTests.swift, Sources/Models/AgentColour.swift, Tests/AttentionStateTests.swift, Sources/Models/AttentionState.swift,Tests/ShareContentTests.swift, Sources/Sharing/ShareContent.swift, Tests/ChatToolsTests.swift, Sources/Models/ChatTools.swift, Tests/SigningTests.swift, Tests/screenshot-fixture.png, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift, Sources/Signing/TVPosting.swift, Tests/WorkingActivityTests.swift, Sources/Models/WorkingActivity.swift, Tests/TVPostingPermissionTests.swift, Tests/RecipientOrderTests.swift, Sources/Models/RecipientOrder.swift]
+    dependencies:
+      - package: P256K
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2tv.signingtests
+
+  Hive2SharePad:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ShareExtension/ShareViewController.swift
+      - path: Sources/Views/AgentTileStyle.swift
+      - path: Sources/Views/HiveAppearance.swift
+      - path: Sources/Views/MovingStroke.swift
+      - path: Sources/Views/HiveFont.swift
+      - path: Sources/Sharing
+      - path: Sources/Models
+      - path: Sources/Services/HiveClient.swift
+      - path: Sources/Services/ServerAddress.swift
+      - path: Sources/Signing/NostrSigning.swift
+      - path: Sources/Signing/RelayPublisher.swift
+      - path: Sources/App/AppIdentity.swift
+      - path: Sources/App/BuildInfo.swift
+    dependencies:
+      - package: P256K
+    info:
+      path: ShareExtension/Pad/Info.plist
+      properties: {"CFBundleDisplayName": "Hive 2", "HiveSharedKeychainGroup": "$(AppIdentifierPrefix)au.net.x.hive2pad", "NSExtension": {"NSExtensionAttributes": {"NSExtensionActivationRule": {"NSExtensionActivationSupportsText": true, "NSExtensionActivationSupportsWebURLWithMaxCount": 1}}, "NSExtensionPointIdentifier": "com.apple.share-services", "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController"}, "NSFaceIDUsageDescription": "Approve signing your shared link with your Hive identity.", "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.share
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: ShareExtension/Pad/Share.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+
+  Hive2WidgetPad:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Widget/Pad/Hive2NeedsYouWidget.swift
+      - path: Sources/WatchBridge/NeedsYouWidget.swift
+      - path: Sources/WatchBridge/WatchProtocol.swift
+      - path: Sources/Models/Triage.swift
+    info:
+      path: Widget/Pad/Info.plist
+      properties: {"CFBundleDisplayName": "Hive 2", "NSExtension": {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"}, "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.widget
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Widget/Pad/Widget.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+
+  Hive2ShareMac:
+    type: app-extension
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: ShareExtension/ShareViewController.swift
+      - path: Sources/Views/AgentTileStyle.swift
+      - path: Sources/Views/HiveAppearance.swift
+      - path: Sources/Views/MovingStroke.swift
+      - path: Sources/Views/HiveFont.swift
+      - path: Sources/Sharing
+      - path: Sources/Models
+      - path: Sources/Services/HiveClient.swift
+      - path: Sources/Services/ServerAddress.swift
+      - path: Sources/Signing/NostrSigning.swift
+      - path: Sources/Signing/RelayPublisher.swift
+      - path: Sources/App/AppIdentity.swift
+      - path: Sources/App/BuildInfo.swift
+    dependencies:
+      - package: P256K
+    info:
+      path: ShareExtension/Mac/Info.plist
+      properties: {"CFBundleDisplayName": "Hive 2", "HiveSharedKeychainGroup": "$(AppIdentifierPrefix)au.net.x.hive2mac", "NSExtension": {"NSExtensionAttributes": {"NSExtensionActivationRule": {"NSExtensionActivationSupportsText": true, "NSExtensionActivationSupportsWebURLWithMaxCount": 1}}, "NSExtensionPointIdentifier": "com.apple.share-services", "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController"}, "NSFaceIDUsageDescription": "Approve signing your shared link with your Hive identity.", "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.share
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: ShareExtension/Mac/Share.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+
+  Hive2ShareTestHost:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Sources/Services/ServerAddress.swift, Tests/ShareTestHost.swift, Sources/Sharing/ShareStorage.swift, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift]
+    dependencies:
+      - package: P256K
+      - target: Hive2SharePad
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
+        INFOPLIST_KEY_HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2pad"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  Hive2ShareUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Tests/ShareUITests.swift]
+    dependencies:
+      - target: Hive2ShareTestHost
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Hive2ShareTestHost
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2.shareuitests
+
+schemes:
+  Hive2SetupTest:
+    build:
+      targets:
+        Hive2SetupTest: all
+  Hive2Watch:
+    build:
+      targets:
+        Hive2Watch: all
+    test:
+      targets: [Hive2WatchUITests]
+  Hive2ShareTestHost:
+    build:
+      targets:
+        Hive2ShareTestHost: all
+    test:
+      targets: [Hive2ShareUITests]
+
+
+  Hive2TV:
+    build:
+      targets:
+        Hive2TV: all
+    test:
+      environmentVariables:
+        HIVE_TEST_BASE_URL: http://127.0.0.1:18762
+      targets: [Hive2TVUITests, Hive2TVSigningTests]
+  Hive2Pad:
+    shared: true
+    archive:
+      config: Release
+    build:
+      targets:
+        Hive2Pad: all
+    test:
+      environmentVariables:
+        HIVE_TEST_BASE_URL: http://127.0.0.1:18762
+      targets: [Hive2PhoneUITests, Hive2SigningTests]
+  Hive2Mac:
+    build:
+      targets:
+        Hive2Mac: all
+    test:
+      targets: [Hive2MacSigningTests, Hive2MacUITests]

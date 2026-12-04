@@ -1,0 +1,95 @@
+# XcodeGen definition for HiveTV, the Apple TV face of the buzz-ui hive.
+#   cd HiveTV && xcodegen generate && open HiveTV.xcodeproj
+name: HiveTV
+
+options:
+  bundleIdPrefix: au.net.x
+  deploymentTarget:
+    tvOS: "17.0"
+  createIntermediateGroups: true
+
+targets:
+  HiveTV:
+    type: application
+    platform: tvOS
+    sources:
+      - path: Sources
+      - path: Resources/tvOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hivetv
+        PRODUCT_NAME: Hive
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "3"
+        SWIFT_VERSION: "5.9"
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Hive
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+
+  HivePad:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Sources
+      - path: Resources/iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hivepad
+        PRODUCT_NAME: HivePad
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.9"
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Hive
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  HiveTVUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [Tests/ReaderTests.swift]
+    dependencies:
+      - target: HiveTV
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: HiveTV
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hivetv.uitests
+
+  HivePhoneUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Tests/GridTests.swift]
+    dependencies:
+      - target: HivePad
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: HivePad
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hivepad.uitests
+
+schemes:
+  HiveTV:
+    build:
+      targets:
+        HiveTV: all
+    test:
+      targets: [HiveTVUITests]
+  HivePad:
+    build:
+      targets:
+        HivePad: all
+    test:
+      targets: [HivePhoneUITests]

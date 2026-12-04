@@ -1,0 +1,227 @@
+#if os(iOS) && HIVE2
+import SwiftUI
+import UIKit
+import UserNotifications
+
+/// Push state for Hive 2 on iPhone and iPad: permission, the APNs token and
+/// the thread a tapped notification wants opened.
+@MainActor
+final class PushCenter: ObservableObject {
+    static let shared = PushCenter()
+    static let enabledKey = "pushEnabled"
+
+    @Published private(set) var authorization: UNAuthorizationStatus = .notDetermined
+    /// Set by a notification tap; PushNavigation consumes it.
+    @Published var pendingRootId: String?
+    /// The thread on screen, so its own pushes don't banner over it.
+    var viewingRootId: String?
+
+    private var deviceToken: String?
+    private var uploadedKey: String?
+    private weak var store: HiveStore?
+    private let center = UNUserNotificationCenter.current()
+
+    /// On unless Paul turned it off in Settings.
+    var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+
+    var isAuthorized: Bool {
+        authorization == .authorized || authorization == .provisional || authorization == .ephemeral
+    }
+
+    func refreshAuthorization() async {
+        authorization = await center.notificationSettings().authorizationStatus
+    }
+
+    /// Ask for permission (once, and only after pairing) and register with APNs.
+    func sync(_ store: HiveStore) async {
+        self.store = store
+        await refreshAuthorization()
+        guard isEnabled, store.scope != nil else { return }
+        if authorization == .notDetermined {
+            _ = try? await center.requestAuthorization(options: [.alert, .badge, .sound])
+            await refreshAuthorization()
+        }
+        guard isAuthorized else { return }
+        UIApplication.shared.registerForRemoteNotifications()
+        uploadToken()
+    }
+
+    func didReceive(token: String) {
+        deviceToken = token
+        uploadToken()
+    }
+
+    func registrationFailed(_ error: Error) {
+        // Simulators and unsigned builds have no APNs; the toggle just shows status.
+        uploadedKey = nil
+    }
+
+    /// Send the token to hive-api; again whenever the token or server address changes.
+    func uploadToken() {
+        guard isEnabled, let store, store.scope != nil, let token = deviceToken else { return }
+        let key = token + "|" + store.baseURLString
+        guard key != uploadedKey else { return }
+        uploadedKey = key
+        let registration = PushRegistration(token: token, environment: .current, deviceName: HiveDeviceName.current)
+        let client = store.client
+        Task { [weak self] in
+            do { try await client.registerPush(registration) }
+            catch { if self?.uploadedKey == key { self?.uploadedKey = nil } }
+        }
+    }
+
+    func setEnabled(_ enabled: Bool, store: HiveStore) async {
+        if enabled {
+            await sync(store)
+        } else {
+            let token = deviceToken
+            uploadedKey = nil
+            UIApplication.shared.unregisterForRemoteNotifications()
+            if let token { try? await store.client.unregisterPush(token: token) }
+        }
+    }
+
+    /// Run a notification button. The app may have been launched in the
+    /// background just for this, so it builds its own client from the saved
+    /// server address; the device token is readable while the phone is locked.
+    func perform(_ action: String, on target: PushAction.Target) async {
+        let address = UserDefaults.standard.string(forKey: "baseURL") ?? HiveStore.defaultBaseURL
+        guard let normalized = try? ServerAddress.normalize(address), !normalized.isEmpty,
+              let url = URL(string: normalized) else { return }
+        let client = HiveClient(baseURL: url)
+        do {
+            if action == PushAction.settle {
+                try await client.settle(rootId: target.rootId, upTo: target.lastId, upToAt: target.lastAt)
+            } else {
+                try await client.snooze(rootId: target.rootId, preset: .hour)
+            }
+            await store?.refresh()
+        } catch {
+            // Leave the thread as it was; it is still in the Hive to deal with.
+        }
+    }
+
+    func openSystemSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+    }
+}
+
+final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        // Paul (2026-10-11): triage from the notification, including on Apple Watch.
+        let settle = UNNotificationAction(identifier: PushAction.settle, title: "Settle", options: [])
+        let snooze = UNNotificationAction(identifier: PushAction.snoozeHour, title: "Snooze 1 hour", options: [])
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: PushAction.category, actions: [settle, snooze], intentIdentifiers: [], options: []),
+        ])
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        let token = PushToken.hex(deviceToken)
+        Task { @MainActor in PushCenter.shared.didReceive(token: token) }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        Task { @MainActor in PushCenter.shared.registrationFailed(error) }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        let rootId = PushPayload.rootId(notification.request.content.userInfo)
+        let viewing = await MainActor.run { PushCenter.shared.viewingRootId }
+        switch PushForeground.presentation(rootId: rootId, viewing: viewing) {
+        case .bannerAndSound: return [.banner, .list, .sound]
+        case .listOnly: return [.list]
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let userInfo = response.notification.request.content.userInfo
+        switch response.actionIdentifier {
+        case PushAction.settle, PushAction.snoozeHour:
+            guard let target = PushAction.target(userInfo) else { return }
+            await PushCenter.shared.perform(response.actionIdentifier, on: target)
+        case UNNotificationDefaultActionIdentifier:
+            guard let rootId = PushPayload.rootId(userInfo) else { return }
+            await MainActor.run { PushCenter.shared.pendingRootId = rootId }
+        default:
+            return
+        }
+    }
+}
+
+/// Wires push into RootView's existing path: registers once paired, opens the
+/// tapped thread, tracks which thread is on screen and clears the badge at zero.
+struct PushNavigation: ViewModifier {
+    @Binding var path: [RootView.Route]
+    @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var store: HiveStore
+    @ObservedObject private var push = PushCenter.shared
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: store.scope) { await push.sync(store) }
+            .onChange(of: store.baseURLString) { _, _ in push.uploadToken() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await push.sync(store) } }
+            }
+            .onOpenURL { url in
+                // Needs-you widget (and CarPlay dashboard) taps open the app on that thread.
+                if let rootId = NeedsYouLink.rootId(from: url) { push.pendingRootId = rootId }
+            }
+            .onChange(of: path) { _, path in push.viewingRootId = Self.viewing(path) }
+            .onChange(of: push.pendingRootId, initial: true) { _, rootId in
+                guard let rootId else { return }
+                push.pendingRootId = nil
+                Task { await open(rootId) }
+            }
+            .onChange(of: store.payload?.needsYou) { _, count in
+                if count == 0 { UNUserNotificationCenter.current().setBadgeCount(0) }
+            }
+    }
+
+    static func viewing(_ path: [RootView.Route]) -> String? {
+        switch path.last {
+        case .thread(let thread): return thread.rootId
+        case .message(_, let rootId, _, _): return rootId
+        default: return nil
+        }
+    }
+
+    private func open(_ rootId: String) async {
+        if store.payload?.threads.contains(where: { $0.rootId == rootId }) != true { await store.refresh() }
+        guard let thread = store.payload?.threads.first(where: { $0.rootId == rootId }) else { return }
+        path = [.thread(thread)]
+    }
+}
+
+struct NotificationSettingsView: View {
+    @EnvironmentObject private var store: HiveStore
+    @ObservedObject private var push = PushCenter.shared
+    @AppStorage(PushCenter.enabledKey) private var enabled = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("Notifications", isOn: $enabled)
+            Text(status).hiveFont(.caption).foregroundStyle(.secondary)
+            if push.authorization == .denied {
+                Button("Open iOS Settings") { push.openSystemSettings() }
+            }
+        }
+        .task { await push.refreshAuthorization() }
+        .onChange(of: enabled) { _, on in Task { await push.setEnabled(on, store: store) } }
+    }
+
+    private var status: String {
+        if !enabled { return "Off. You won’t be told when a new reply needs you." }
+        switch push.authorization {
+        case .authorized, .provisional, .ephemeral: return "Allowed. You’ll be told when a new reply needs you."
+        case .denied: return "Denied in iOS. Open Settings › Notifications › Hive 2 and allow notifications."
+        default: return store.scope == nil ? "Connect to Buzz first; iOS will then ask for permission." : "iOS hasn’t asked yet."
+        }
+    }
+}
+#endif

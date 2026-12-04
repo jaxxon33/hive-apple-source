@@ -1,0 +1,10 @@
+build/
+HiveTV.xcodeproj/
+.DS_Store
+Resources/Hive2Pad-Info.plist
+
+# Stable Xcode Cloud product; regenerate locally, commit project and shared schemes.
+!Hive2.xcodeproj/
+Hive2.xcodeproj/**/xcuserdata/
+!Resources/Hive2/iOS-Info.plist
+!Widget/Pad/Info.plist

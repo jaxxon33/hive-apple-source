@@ -1,0 +1,61 @@
+{
+  "data": {
+    "type": "ciWorkflows",
+    "attributes": {
+      "name": "Main - Internal TestFlight",
+      "description": "Hive 2 iOS/iPadOS archive on main; existing certificates preserved.",
+      "containerFilePath": "Hive2.xcodeproj",
+      "clean": false,
+      "isEnabled": false,
+      "branchStartCondition": {
+        "source": {
+          "isAllMatch": false,
+          "patterns": [
+            {
+              "pattern": "main",
+              "isPrefix": false
+            }
+          ]
+        },
+        "autoCancel": true
+      },
+      "actions": [
+        {
+          "name": "Archive iOS",
+          "actionType": "ARCHIVE",
+          "destination": "ANY_IOS_DEVICE",
+          "platform": "IOS",
+          "scheme": "Hive2Pad",
+          "isRequiredToPass": true,
+          "buildDistributionAudience": "INTERNAL_ONLY"
+        }
+      ]
+    },
+    "relationships": {
+      "product": {
+        "data": {
+          "type": "ciProducts",
+          "id": "PRODUCT_ID"
+        }
+      },
+      "repository": {
+        "data": {
+          "type": "scmRepositories",
+          "id": "REPOSITORY_ID"
+        }
+      },
+      "xcodeVersion": {
+        "data": {
+          "type": "ciXcodeVersions",
+          "id": "XCODE_VERSION_ID"
+        }
+      },
+      "macOsVersion": {
+        "data": {
+          "type": "ciMacOsVersions",
+          "id": "MACOS_VERSION_ID"
+        }
+      }
+    }
+  }
+}

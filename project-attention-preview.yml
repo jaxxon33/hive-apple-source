@@ -1,0 +1,27 @@
+name: HiveAttentionPreview
+packages:
+  P256K:
+    url: https://github.com/21-DOT-DEV/swift-secp256k1
+    exactVersion: 0.23.2
+targets:
+  HiveAttentionPreview:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources
+        excludes: [App/HiveTVApp.swift]
+      - path: Tests/AttentionPreviewApp.swift
+    dependencies:
+      - package: P256K
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.attentionpreview
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  HiveAttentionPreview:
+    build:
+      targets:
+        HiveAttentionPreview: all

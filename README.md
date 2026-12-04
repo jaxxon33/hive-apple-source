@@ -1,0 +1,46 @@
+# Hive for Apple platforms
+
+Hive 2 is a SwiftUI client for iPhone, iPad, Mac, Apple TV and Apple Watch.
+It reads Hive state and pairs devices through
+[hive-api](https://github.com/jaxxon33/hive-api-oss). Clients with a signing
+identity send events directly to the Block Buzz relay. Run the backend with
+[hive-server](https://github.com/jaxxon33/hive-server-oss) or use an existing
+Hive installation.
+
+## Build and run
+
+Open the committed `Hive2.xcodeproj` in Xcode. Use Xcode 27.2 or newer with
+the SDK and simulator runtime for the selected platform. The Swift package
+versions are pinned in the project.
+
+Choose **Hive2Pad** and an iPhone or iPad simulator. For an unsigned build:
+
+```sh
+xcodebuild -project Hive2.xcodeproj -scheme Hive2Pad -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+```
+
+Use the simulator build above to inspect the app. First-owner setup and
+message signing require a build with Keychain entitlements. To test those
+flows, use a signed device build with the signing configuration below.
+
+Choose **Hive2Mac**, **Hive2TV** or **Hive2Watch** for the other targets.
+The Watch app is embedded in the iOS app archive. To build for hardware,
+select your signing team and register bundle IDs, app groups and Keychain
+access groups consistently for the app and its embedded targets.
+
+On first launch, enter the HTTPS address of your Hive server in Settings.
+Follow the server guide to verify the installation identity, set up the
+first owner and send your first message.
+
+## Test
+
+Run the **Hive2Pad** scheme's test action against an available iOS
+simulator. UI tests use the supplied fixtures in `Tests/`. For signed
+macOS UI tests, use **Hive2MacUITestHost** to keep the fixture's state
+and Keychain namespace separate from the installed app.
+
+When editing `project-hive2.yml`, run `xcodegen generate --spec project-hive2.yml`
+and review and commit the generated project diff. The separate `project.yml`
+defines the legacy HivePad and HiveTV schemes.
+
+See [XCODE_CLOUD.md](XCODE_CLOUD.md) for the maintainer's TestFlight workflow.
