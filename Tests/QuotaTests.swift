@@ -60,18 +60,19 @@ final class QuotaTests: XCTestCase {
         XCTAssertEqual(window("Other Models", 1, nil).shortLabel, "Other")
     }
 
-    func testAntigravityShowsInHeaderWithWeeklyGeminiHeadline() throws {
+    func testHealthyProvidersKeepFeedOrderAndHeadline() throws {
         let json = """
         {"refreshedAt":"2026-11-23T06:30:00Z","cacheSeconds":300,"providers":[
           {"id":"antigravity","label":"Antigravity","status":"ok","scope":"Google AI Pro subscription","note":"","metrics":[
             {"label":"Gemini · Weekly","value":3.5,"unit":"percent","windowSeconds":604800},
             {"label":"Gemini · 5h","value":12.2,"unit":"percent","windowSeconds":18000},
             {"label":"Claude / GPT · Weekly","value":0,"unit":"percent","windowSeconds":604800}]},
-          {"id":"claude-code","label":"Claude Code","status":"ok","scope":"","note":"","metrics":[]}]}
+          {"id":"example","label":"Example","status":"ok","scope":"","note":"","metrics":[]},
+          {"id":"offline","label":"Offline feed","status":"error","scope":"","note":"","metrics":[]}]}
         """
         let payload = try JSONDecoder().decode(UsagePayload.self, from: Data(json.utf8))
-        XCTAssertEqual(payload.headerProviders.map(\.id), ["claude-code", "antigravity"])
-        let antigravity = payload.headerProviders[1]
+        XCTAssertEqual(payload.headerProviders.map(\.id), ["antigravity", "example"])
+        let antigravity = try XCTUnwrap(payload.headerProviders.first)
         XCTAssertEqual(antigravity.title, "Antigravity")
         XCTAssertEqual(antigravity.headline?.label, "Gemini · Weekly")
     }
