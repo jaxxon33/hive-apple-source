@@ -141,9 +141,13 @@ struct HiveClient {
     }
 
     #if HIVE2
-    private struct ImageConfig: Decodable { let mediaHost: String }
-    func imageMediaHost() async throws -> String {
-        try await send(request("/api/chat/config"), as: ImageConfig.self).mediaHost
+    struct TelemetryConfig: Decodable {
+        let mediaHost: String
+        let usageConfigured: Bool?
+    }
+
+    func telemetryConfig() async throws -> TelemetryConfig {
+        try await send(request("/api/chat/config"), as: TelemetryConfig.self)
     }
 
     func image(rootId: String, url: URL, thumbnail: Bool) async throws -> Data {
