@@ -41,6 +41,8 @@ final class HiveStore: ObservableObject {
         let wasActive = activityTask != nil
         setActivityActive(false)
         imageMediaHost = nil; imageMediaBaseURL = nil
+        telemetryConfigCheckedAt = nil
+        usageConfigured = false
         desktopWatch = Desktop.drop(desktopWatch); publishDesktop()
         #if os(macOS)
         MacSigningApproval.shared.end()
@@ -66,6 +68,7 @@ final class HiveStore: ObservableObject {
     @Published private(set) var scope: String?          // nil = not paired, "view" or "triage"
     @Published private(set) var deviceLabel: String?
     @Published private(set) var usage: UsagePayload?
+    @Published private(set) var usageConfigured = false
     @Published private(set) var gx10: Gx10Activity?
     /// This server has sent a real GPU sample at some point (remembered per address).
     /// A new owner's server has no GPU service, so it never shows the GPU row; a server
@@ -75,6 +78,7 @@ final class HiveStore: ObservableObject {
     #if HIVE2
     @Published private var imageMediaHost: String?
     private var imageMediaBaseURL: String?
+    private var telemetryConfigCheckedAt: Date?
     var mediaHost: String? { imageMediaBaseURL == baseURLString ? imageMediaHost : nil }
     #endif
     @Published var notice: String?
@@ -223,27 +227,29 @@ final class HiveStore: ObservableObject {
     }
 
     private func refreshTelemetry() async {
+        #if HIVE2
         // Telemetry failures must not prevent loading channels or threads.
         let generation = connectionGeneration
         let client = self.client
-        async let usageResult = try? client.usage()
+        let credential = DeviceToken.load(for: client.baseURL)
         async let gx10Result = try? client.gx10Activity()
-        let newUsage = await usageResult
+        if telemetryConfigCheckedAt.map({ Date().timeIntervalSince($0) >= 60 }) ?? true {
+            let config = try? await client.telemetryConfig()
+            guard generation == connectionGeneration, credential == DeviceToken.load(for: client.baseURL) else { return }
+            telemetryConfigCheckedAt = Date()
+            usageConfigured = config?.usageConfigured == true
+            if let config {
+                imageMediaBaseURL = client.baseURL.absoluteString
+                imageMediaHost = config.mediaHost
+            }
+        }
+        let newUsage = usageConfigured ? try? await client.usage() : nil
         let newGX10 = await gx10Result
-        guard generation == connectionGeneration else { return }
+        guard generation == connectionGeneration, credential == DeviceToken.load(for: client.baseURL) else { return }
         usage = newUsage; gx10 = newGX10
         if !hasGx10, newGX10?.collectedAt != nil {
             hasGx10 = true
             UserDefaults.standard.set(true, forKey: Self.gx10SeenKey + baseURLString)
-        }
-        #if HIVE2
-        if mediaHost == nil {
-            let address = baseURLString
-            let host = try? await client.imageMediaHost()
-            if address == baseURLString {
-                imageMediaBaseURL = address
-                imageMediaHost = host
-            }
         }
         #endif
     }
@@ -265,6 +271,9 @@ final class HiveStore: ObservableObject {
         ShareStorage.publishServer(baseURLString)
         #endif
         guard hasServer else { return }
+        #if HIVE2
+        if let cachedInboxAt, !InboxSnapshot.isFresh(cachedInboxAt) { clearSavedInbox() }
+        #endif
         let generation = connectionGeneration
         inboxReadGeneration += 1
         let read = inboxReadGeneration
@@ -301,9 +310,14 @@ final class HiveStore: ObservableObject {
             if let failure = error as? APIError, [401, 403].contains(failure.status) {
                 clearSavedInbox()
                 scope = nil
-            } else if let failure = error as? ServerTrust.Failure, case .identityChanged = failure {
-                clearSavedInbox()
-                scope = nil
+            } else if let failure = error as? ServerTrust.Failure {
+                switch failure {
+                case .identityChanged, .unavailable(401), .unavailable(403):
+                    clearSavedInbox()
+                    scope = nil
+                default:
+                    break
+                }
             }
             #endif
             self.error = error.localizedDescription
@@ -387,6 +401,7 @@ final class HiveStore: ObservableObject {
         if address == client.baseURL, previous != token {
             inboxReadGeneration += 1
             clearSavedInbox()
+            telemetryConfigCheckedAt = nil
         }
         #endif
         self.scope = scope
@@ -400,6 +415,9 @@ final class HiveStore: ObservableObject {
         scope = nil
         #if HIVE2
         clearSavedInbox()
+        telemetryConfigCheckedAt = nil
+        usageConfigured = false
+        usage = nil
         desktopWatch = Desktop.drop(desktopWatch)
         publishDesktop()
         #endif

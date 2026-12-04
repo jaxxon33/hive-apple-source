@@ -110,6 +110,11 @@ struct InboxSnapshot {
     let file: URL
     private static let maximumAge: TimeInterval = 7 * 24 * 60 * 60
 
+    static func isFresh(_ savedAt: Date, now: Date = .now) -> Bool {
+        let age = now.timeIntervalSince(savedAt)
+        return age >= 0 && age <= maximumAge
+    }
+
     static var appCache: Self? {
         guard let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
               let bundle = Bundle.main.bundleIdentifier else { return nil }
@@ -131,8 +136,7 @@ struct InboxSnapshot {
         do {
             let data = try AES.GCM.open(AES.GCM.SealedBox(combined: bytes), using: key)
             let entry = try JSONDecoder().decode(Entry.self, from: data)
-            let age = now.timeIntervalSince(entry.savedAt)
-            if age >= 0 && age <= Self.maximumAge { return entry }
+            if Self.isFresh(entry.savedAt, now: now) { return entry }
         } catch {
             // A snapshot from another pairing or a damaged file can be rebuilt.
         }
