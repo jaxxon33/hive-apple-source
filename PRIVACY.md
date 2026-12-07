@@ -41,8 +41,9 @@ disconnect the device.
 
 Hive asks for the camera (to attach a photo), the photo library (to save a
 photo), the microphone and speech recognition (for voice conversations), and
-Face ID (to approve signing). Each is used only for the feature you start,
-and nothing is sent anywhere except your own Hive server.
+Face ID (to approve signing). Each is used only for the feature you start.
+Apart from Apple speech recognition (above), nothing is sent anywhere except
+your own Hive server.
 
 ## Children
 
