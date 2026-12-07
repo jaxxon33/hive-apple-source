@@ -9,7 +9,11 @@ From the committed project in Xcode, open **Product → Xcode Cloud → Create
 Workflow** and allow the Xcode Cloud GitHub app to read this repository. Select
 the existing App Store Connect app and signing team for shipping updates.
 
-Configure **Internal TestFlight Build**: Branch Changes, exact `main`, auto-cancel superseded builds; Archive using `Hive2Pad` and Release for Any iOS Device; automatic/cloud-managed signing; TestFlight (Internal Testing Only). Add a TestFlight internal-testing post-action and select the existing internal tester group. Do not enable external testing or App Store release.
+Configure **Internal TestFlight Build**: Branch Changes, exact `main`, auto-cancel superseded builds; Archive using `Hive2Pad` and Release for Any iOS Device; automatic/cloud-managed signing; TestFlight (Internal Testing Only). Add a TestFlight internal-testing post-action and select the existing internal tester group.
+
+## Public TestFlight
+
+**Public TestFlight Build** (added 2026-12-07 for the public TestFlight link) archives the same `Hive2Pad` scheme with **TestFlight and App Store** distribution. It starts manually, so pushes to `main` keep going to Internal only. It must not set `HIVE_LEGACY_SERVER_ORIGIN`: the post-clone hook fails the build if it is present, so external testers always choose their own server. The hook adds the same `ITSAppUsesNonExemptEncryption = false` declaration as the internal workflow (HTTPS and message signing only). The first external build of each new version goes through TestFlight Beta App Review. The review notes give Apple a temporary review server and a disposable owner key; take that server down after approval. The privacy policy for testers is [PRIVACY.md](PRIVACY.md). Do not release to the App Store from this workflow without a separate decision.
 
 Use a Cloud Xcode/macOS pair that supports the project's SDK and package requirements. The prepared API request is `ci_scripts/workflow-request.template.json`: substitute real product/repository/Xcode/macOS IDs after onboarding. It is deliberately disabled until the owner completes configuration. This JSON is a template, not an automatically installed workflow; tester-group post-action and secret values are configured in Xcode/App Store Connect.
 
