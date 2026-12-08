@@ -274,6 +274,64 @@ final class ComposerTests: XCTestCase {
     }
 
     /// The edit menu's Paste (a menu item or button depending on the iOS version).
+    func testQuickPromptButtonsSitBetweenCloseAndSendAndSendImmediately() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-baseURL", "http://127.0.0.1:18762",
+            "-hive2.draft.http://127.0.0.1:18762.channel-0.root", "",
+            "-hive2.draft.http://127.0.0.1:18762.channel-0.new", ""]
+        app.launch()
+        let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
+        let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap()
+        if !thread.waitForExistence(timeout: 5) { channel.tap() }
+        XCTAssertTrue(thread.waitForExistence(timeout: 5))
+
+        // 1. New Thread composer: disabled without recipient, enabled once selected, Next step? sends immediately.
+        let newThread = app.buttons["New Thread"].firstMatch
+        XCTAssertTrue(newThread.waitForExistence(timeout: 5)); newThread.tap()
+        let close = app.buttons["Close"]
+        let continueBtn = app.buttons["composer-quick-continue"]
+        let nextStepBtn = app.buttons["composer-quick-next-step"]
+        let send = app.buttons["Send"]
+        XCTAssertTrue(continueBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(nextStepBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(close.exists && send.exists)
+        XCTAssertLessThanOrEqual(close.frame.maxX, continueBtn.frame.minX, "Continue must sit right of Close")
+        XCTAssertLessThanOrEqual(continueBtn.frame.maxX, nextStepBtn.frame.minX, "Next step? must sit right of Continue")
+        XCTAssertLessThanOrEqual(nextStepBtn.frame.maxX, send.frame.minX, "Send must sit right of Next step?")
+
+        let agent = app.buttons["composer-recipient-" + String(repeating: "0", count: 64)]
+        XCTAssertTrue(agent.waitForExistence(timeout: 5))
+        if (agent.value as? String)?.hasPrefix("Selected") == true { agent.tap() }
+        XCTAssertFalse(continueBtn.isEnabled, "Continue must stay disabled without a recipient.")
+        XCTAssertFalse(nextStepBtn.isEnabled, "Next step? must stay disabled without a recipient.")
+
+        agent.tap()
+        XCTAssertTrue(continueBtn.isEnabled)
+        XCTAssertTrue(nextStepBtn.isEnabled)
+
+        let signingError = app.staticTexts.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
+            "Connect your signing identity in Settings.", "Keychain access failed ("))
+        XCTAssertEqual(signingError.count, 0)
+        nextStepBtn.tap()
+        XCTAssertTrue(signingError.firstMatch.waitForExistence(timeout: 5), "Next step? must send immediately.")
+        let editor = app.textViews["Message text"]
+        XCTAssertEqual(editor.value as? String, "@Fixture Agent what's the next step or is this thread ready to be settled?")
+        close.tap()
+
+        // 2. Reply composer opened from an agent tile: Continue is enabled immediately and sends.
+        XCTAssertTrue(thread.waitForExistence(timeout: 5)); thread.tap()
+        let tile = app.buttons["recipient-" + String(repeating: "0", count: 64)]
+        XCTAssertTrue(tile.waitForExistence(timeout: 5)); tile.tap()
+        XCTAssertTrue(continueBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(continueBtn.isEnabled)
+        XCTAssertEqual(signingError.count, 0)
+        continueBtn.tap()
+        XCTAssertTrue(signingError.firstMatch.waitForExistence(timeout: 5), "Continue must send immediately.")
+        XCTAssertEqual(editor.value as? String, "@Fixture Agent continue.")
+        close.tap()
+    }
+
     private func editMenuPaste(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)",
             "Paste", XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
