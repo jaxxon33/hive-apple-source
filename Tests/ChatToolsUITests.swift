@@ -68,6 +68,24 @@ final class ChatToolsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2.2)
         XCTAssertTrue(yes.isEnabled, "Undo must keep the question available and avoid a signing attempt.")
         XCTAssertFalse(app.buttons["Retry Yes"].exists)
+
+        // Multiple choice: Send waits for the pick-one answer; all-that-apply toggles; Undo still holds.
+        let multi = String(repeating: "9", count: 64)
+        let send = app.buttons["quick-reply-send-" + multi]
+        XCTAssertTrue(send.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(send.isEnabled)
+        let iphone = app.buttons["quick-reply-1-iphone-" + multi]
+        press(iphone, until: { iphone.isSelected })
+        XCTAssertTrue(iphone.isSelected, app.debugDescription)
+        XCTAssertFalse(send.isEnabled, "The pick-one question still needs an answer.")
+        let beta = app.buttons["quick-reply-0-beta-" + multi]
+        press(beta, until: { send.isEnabled })
+        XCTAssertTrue(send.isEnabled, app.debugDescription)
+        press(send, until: { undo.exists }, timeout: 1, attempts: 2)
+        XCTAssertTrue(undo.exists, app.debugDescription)
+        press(undo)
+        Thread.sleep(forTimeInterval: 2.2)
+        XCTAssertTrue(send.isEnabled, "Undo must keep the answers available and avoid a signing attempt.")
     }
 
     func testProjectCanvasAfterPairingAndNewDMSigningBoundary() throws {

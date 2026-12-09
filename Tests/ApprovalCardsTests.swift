@@ -16,11 +16,15 @@ final class ApprovalCardsTests: XCTestCase {
         XCTAssertTrue(QuickReply.offered(for: marker + "\n"))
         XCTAssertTrue(QuickReply.offered(for: "Choices: Yes / No\r\nStatus: review\r\n"))
         XCTAssertFalse(QuickReply.offered(for: "Which build?\nStatus: question"))
-        XCTAssertFalse(QuickReply.offered(for: "Choices: Yes / No\n\nStatus: question"))
         XCTAssertFalse(QuickReply.offered(for: "Approve: Deploy\nChoices: Yes / No\nStatus: review"))
+        XCTAssertFalse(QuickReply.offered(for: "Choices: Yes / No\nStatus: done"))
+        XCTAssertFalse(QuickReply.offered(for: "Choices: Yes\nStatus: question"))
 
         let question = post("ask", "Claude Opus", marker)
-        let answer = QuickReply.yes.message(to: question.label)
+        let questions = QuickReply.questions(question.content)
+        XCTAssertEqual(questions, [ChoiceQuestion(prompt: "Ready to continue?", options: ["Yes", "No"], multiple: false)])
+        XCTAssertTrue(QuickReply.answersOnTap(questions))
+        let answer = QuickReply.message(to: question.label, questions: questions, picks: [["Yes"]])
         XCTAssertEqual(answer, "@Claude Opus Yes")
         XCTAssertTrue(QuickReply.answered(question, in: [
             post("a", "Paul", answer, pubkey: "owner", replyTo: question.id)
@@ -30,6 +34,48 @@ final class ApprovalCardsTests: XCTestCase {
             post("b", "Paul", answer, pubkey: "owner", replyTo: "other-ask"),
             post("c", "Paul", "What build?", pubkey: "owner", replyTo: question.id)
         ], owner: "owner"))
+    }
+
+    private let multipleChoiceAsk = [
+        "Three quick ones for Cyan:", "",
+        "1. **Serving customers?**", "Choices: Ice cream & drinks / Tickets & pool floats / Both", "",
+        "Which headsets?", "**Choices (all that apply):** Quest 3 / Quest 3S / Quest 2", "",
+        "Status: question",
+    ].joined(separator: "\n")
+
+    func testMultipleChoiceReadsEachQuestionAndItsKind() {
+        XCTAssertEqual(QuickReply.questions(multipleChoiceAsk), [
+            ChoiceQuestion(prompt: "Serving customers?", options: ["Ice cream & drinks", "Tickets & pool floats", "Both"], multiple: false),
+            ChoiceQuestion(prompt: "Which headsets?", options: ["Quest 3", "Quest 3S", "Quest 2"], multiple: true),
+        ])
+        XCTAssertEqual(QuickReply.questions("Pick:\nChoices (all that apply): A / B\nChoices: C / D\nStatus: review").map(\.prompt),
+                       ["Pick:", nil])
+        XCTAssertEqual(QuickReply.questions("Which?\nChoices: A/B / C / c\nStatus: question").first?.options, ["A/B", "C"])
+    }
+
+    func testMultipleChoiceNeedsEveryPickOneAnswerAndToggles() {
+        let questions = QuickReply.questions(multipleChoiceAsk)
+        XCTAssertFalse(QuickReply.answersOnTap(questions))
+        XCTAssertFalse(QuickReply.complete(questions, picks: [[], ["Quest 3"]]))
+        XCTAssertTrue(QuickReply.complete(questions, picks: [["Both"], []]))
+        XCTAssertEqual(QuickReply.toggle(questions[0], picked: ["Both"], option: "Ice cream & drinks"), ["Ice cream & drinks"])
+        XCTAssertEqual(QuickReply.toggle(questions[1], picked: ["Quest 3"], option: "Quest 2"), ["Quest 3", "Quest 2"])
+        XCTAssertEqual(QuickReply.toggle(questions[1], picked: ["Quest 3", "Quest 2"], option: "Quest 3"), ["Quest 2"])
+    }
+
+    func testMultipleChoicePostsOneNumberedLinePerQuestion() {
+        let questions = QuickReply.questions(multipleChoiceAsk)
+        let text = QuickReply.message(to: "Neon", questions: questions, picks: [["Both"], ["Quest 2", "Quest 3"]])
+        XCTAssertEqual(text, "@Neon\n1. Serving customers? → Both\n2. Which headsets? → Quest 3, Quest 2")
+        XCTAssertTrue(QuickReply.message(to: "Neon", questions: questions, picks: [["Both"], []]).contains("2. Which headsets? → None"))
+        XCTAssertEqual(QuickReply.summary(questions, picks: [["Both"], []]), "your answers")
+        let single = QuickReply.questions("Which headsets?\nChoices (all that apply): Quest 3 / Quest 2\nStatus: question")
+        XCTAssertEqual(QuickReply.message(to: "Neon", questions: single, picks: [["Quest 2", "Quest 3"]]), "@Neon Quest 3, Quest 2")
+        let event = post("ask", "Neon", multipleChoiceAsk)
+        let reply = { (content: String) in self.post("r", "Paul", content, pubkey: "owner", replyTo: "ask") }
+        XCTAssertTrue(QuickReply.answered(event, in: [reply(text)], owner: "owner"))
+        XCTAssertTrue(QuickReply.answered(event, in: [reply("@Neon both please")], owner: "owner"))
+        XCTAssertFalse(QuickReply.answered(event, in: [reply("@Neon what is a Quest 3S?")], owner: "owner"))
     }
 
     func testActionReadsTheLineAboveTheStatus() {

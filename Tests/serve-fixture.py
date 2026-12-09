@@ -72,13 +72,15 @@ chat_events = [dict(id=f"chat-{i}", pubkey=f"{20+i:064x}", label=label, createdA
 if chat_fixture:
     thread = dict(thread, title="Agent bubble colours", lastId="chat-4", count=len(chat_events), reportKind="question")
 
-quick_root, quick_ask, open_question = "d" * 64, "e" * 64, "f" * 64
+quick_root, quick_ask, open_question, multi_ask = "d" * 64, "e" * 64, "f" * 64, "9" * 64
 quick_owner = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
 quick_thread = dict(thread, rootId=quick_root, channelId="channel-1", channelName="channel-01",
-                    rootSnippet="Quick reply fixture", lastId=quick_ask, count=2)
+                    rootSnippet="Quick reply fixture", lastId=quick_ask, count=3)
 quick_events = [dict(id=event_id, pubkey=f"{1:064x}", label="Other Agent 01", createdAt=now,
                      content=text, mentionsOwner=True)
                 for event_id, text in [
+                    (multi_ask, "Two quick ones.\n\n**Which build?**\nChoices: Beta / Release\n\n"
+                                "Which devices?\nChoices (all that apply): iPhone / iPad / Mac\nStatus: question"),
                     (open_question, "Which build?\nStatus: question"),
                     (quick_ask, "Run the checks?\nChoices: Yes / No\nStatus: question")]]
 
