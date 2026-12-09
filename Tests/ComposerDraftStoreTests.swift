@@ -63,4 +63,18 @@ final class ComposerDraftStoreTests: XCTestCase {
         XCTAssertTrue(ComposerDraftStore.hasMessageContent(text: "@Neon hello", recipientTitles: ["Neon"]))
         XCTAssertTrue(ComposerDraftStore.hasMessageContent(text: "just a note", recipientTitles: []))
     }
+
+    func testQuickPromptsComposeWithExistingOrMissingMentions() {
+        XCTAssertEqual(ComposerQuickPrompt.continue.compose(text: "@Agent ", recipientTitles: ["Agent"]), "@Agent continue.")
+        XCTAssertEqual(
+            ComposerQuickPrompt.nextStep.compose(text: "@Agent ", recipientTitles: ["Agent"]),
+            "@Agent what's the next step or is this thread ready to be settled?"
+        )
+        XCTAssertEqual(ComposerQuickPrompt.continue.compose(text: "", recipientTitles: ["Agent"]), "@Agent continue.")
+        XCTAssertEqual(ComposerQuickPrompt.continue.compose(text: "@Agent ", recipientTitles: ["Agent", "Helper"]), "@Agent @Helper continue.")
+        XCTAssertEqual(ComposerQuickPrompt.continue.compose(text: "@Bot-2 ", recipientTitles: ["Bot", "Bot-2"]), "@Bot-2 @Bot continue.")
+        XCTAssertEqual(ComposerQuickPrompt.continue.compose(text: "@Agent", recipientTitles: ["Agent"]), "@Agent continue.")
+        XCTAssertEqual(ComposerQuickPrompt.continue.compose(text: "@Agent\n", recipientTitles: ["Agent"]), "@Agent\ncontinue.")
+        XCTAssertEqual(ComposerQuickPrompt.continue.compose(text: "@Agent continue.", recipientTitles: ["Agent"]), "@Agent continue.")
+    }
 }

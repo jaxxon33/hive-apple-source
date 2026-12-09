@@ -45,3 +45,58 @@ enum ComposerDraftStore {
         return true
     }
 }
+
+/// One-tap prompts shown between Close and Send in the composer.
+enum ComposerQuickPrompt: String, CaseIterable, Identifiable {
+    case `continue`
+    case nextStep
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .continue: return "Continue"
+        case .nextStep: return "Next step?"
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .continue: return "continue."
+        case .nextStep: return "what's the next step or is this thread ready to be settled?"
+        }
+    }
+
+    var accessibilityIdentifier: String {
+        switch self {
+        case .continue: return "composer-quick-continue"
+        case .nextStep: return "composer-quick-next-step"
+        }
+    }
+
+    /// Ensure every selected recipient is mentioned and append this prompt cleanly.
+    func compose(text currentText: String, recipientTitles: [String]) -> String {
+        var base = currentText
+        for title in recipientTitles where !title.isEmpty {
+            if !Self.hasMention(title, in: base) {
+                base += (base.isEmpty || base.hasSuffix(" ") ? "" : " ") + "@\(title) "
+            }
+        }
+        var trimmedEnd = base
+        while let last = trimmedEnd.last, last == " " || last == "\t" {
+            trimmedEnd.removeLast()
+        }
+        if trimmedEnd.isEmpty { return text }
+        if trimmedEnd.hasSuffix("\n") { return trimmedEnd + text }
+        if trimmedEnd == text || trimmedEnd.hasSuffix(" \(text)") || trimmedEnd.hasSuffix("\n\(text)") {
+            return trimmedEnd
+        }
+        return "\(trimmedEnd) \(text)"
+    }
+
+    private static func hasMention(_ title: String, in text: String) -> Bool {
+        let escaped = NSRegularExpression.escapedPattern(for: title)
+        let pattern = "(?<![\\p{L}\\p{N}_])@\(escaped)(?![\\p{L}\\p{N}_-])"
+        return text.range(of: pattern, options: .regularExpression) != nil
+    }
+}

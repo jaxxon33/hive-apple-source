@@ -121,6 +121,27 @@ struct ComposerView: View {
         return config != nil && postingPubkey != nil && !busy && hasBody && withinLengthLimit && !recipients.isEmpty &&
         recipients.isSubset(of: Set(members.map(\.pubkey)))
     }
+    private var selectedRecipientTitles: [String] {
+        members.filter { recipients.contains($0.pubkey) }.map(\.title)
+    }
+    private func canQuickSend(_ prompt: ComposerQuickPrompt) -> Bool {
+        guard pending == nil, config != nil, postingPubkey != nil, !busy,
+              !recipients.isEmpty, recipients.isSubset(of: Set(members.map(\.pubkey))) else { return false }
+        #if HIVE2 && os(iOS)
+        guard listener == nil else { return false }
+        #endif
+        let composed = prompt.compose(text: text, recipientTitles: selectedRecipientTitles)
+        var length = MessageAttachment.content(composed, attachments: attachments).utf16.count
+        #if !os(tvOS)
+        length += staged.reduce(0) { $0 + $1.sendBudget + 2 }
+        #endif
+        return length <= 32_000
+    }
+    private func quickSend(_ prompt: ComposerQuickPrompt) {
+        guard canQuickSend(prompt) else { return }
+        text = prompt.compose(text: text, recipientTitles: selectedRecipientTitles)
+        send()
+    }
 
     var body: some View {
         NavigationStack {
@@ -274,16 +295,47 @@ struct ComposerView: View {
             .hiveSheetFrame()
             .defaultFocus($messageFocused, true)
             .navigationTitle(rootId == nil ? "New Thread" : "Reply")
-            .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }.disabled(busy)
-            }
-            #if !os(tvOS)
-            // Send sits at the top so the keyboard never hides it (Paul, 2026-10-11).
-            ToolbarItem(placement: .confirmationAction) {
-                Button(pending == nil ? "Send" : "Retry Send") { send() }
-                    .buttonStyle(.borderedProminent).disabled(!canSend)
-            }
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
             #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }.disabled(busy)
+                }
+                #if os(iOS)
+                // Quick-prompt buttons sit between Close and Send.
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 6) {
+                        ForEach(ComposerQuickPrompt.allCases) { prompt in
+                            Button(prompt.label) { quickSend(prompt) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .accessibilityIdentifier(prompt.accessibilityIdentifier)
+                                .accessibilityHint(prompt.text)
+                                .disabled(!canQuickSend(prompt))
+                        }
+                    }
+                }
+                // Send sits at the top so the keyboard never hides it (Paul, 2026-10-11).
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(pending == nil ? "Send" : "Retry Send") { send() }
+                        .buttonStyle(.borderedProminent).disabled(!canSend)
+                }
+                #elseif os(macOS)
+                // Keep quick-prompt buttons between Close (cancellationAction) and Send on macOS sheets.
+                ToolbarItemGroup(placement: .confirmationAction) {
+                    ForEach(ComposerQuickPrompt.allCases) { prompt in
+                        Button(prompt.label) { quickSend(prompt) }
+                            .help(prompt.text)
+                            .accessibilityIdentifier(prompt.accessibilityIdentifier)
+                            .disabled(!canQuickSend(prompt))
+                    }
+                    Button(pending == nil ? "Send" : "Retry Send") { send() }
+                        .buttonStyle(.borderedProminent).disabled(!canSend)
+                }
+                #endif
             }
             .interactiveDismissDisabled(busy)
             .confirmationDialog("This message may already have reached the relay. Check the thread before sending a changed version.", isPresented: $confirmEdit, titleVisibility: .visible) {
