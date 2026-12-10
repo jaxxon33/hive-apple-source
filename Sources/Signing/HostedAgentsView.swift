@@ -15,6 +15,24 @@ struct HostedProvider: Decodable, Identifiable {
     let kind: String
     let baseUrl: String?
     let hasKey: Bool
+    /// For a subscription connection, the vendor app it runs (`claude`, `chatgpt`, `antigravity`, `grok`).
+    let subscription: String?
+    let signIn: HostedSignIn?
+}
+/// The server's last check of a subscription sign-in (`POST /api/hosted/providers/{id}/check`).
+struct HostedSignIn: Decodable {
+    let signedIn: Bool
+    let models: [String]
+    let error: String?
+    let checkedAt: String
+}
+/// Subscriptions run the vendor's own coding app on the owner's plan. The owner signs in on the
+/// server itself (`sudo ./hive login <cli>`); the sign-in never passes through Hive.
+enum HostedPlan {
+    static func cli(_ kind: String) -> String? { kind.hasSuffix("-subscription") ? String(kind.dropLast("-subscription".count)) : nil }
+    static func name(_ cli: String) -> String {
+        ["claude": "Claude", "chatgpt": "ChatGPT", "antigravity": "Google Antigravity", "grok": "Grok"][cli] ?? cli
+    }
 }
 struct HostedCreate: Codable {
     let requestId: String
@@ -50,6 +68,10 @@ struct HostedAgentsView: View {
     private var chosenProvider: HostedProvider? { providers.first { $0.id == provider } }
     private var storageKey: String {
         "hive2.hosted.create.\(store.baseURLString).\(status?.installPubkey ?? "").\(status?.owner ?? "")"
+    }
+    private var subscriptionKinds: [String] {
+        guard status?.capabilities.hosted.capabilities?.contains("subscription-providers-v1") == true else { return [] }
+        return (status?.capabilities.hosted.providerKinds ?? []).filter { HostedPlan.cli($0) != nil }
     }
     private var supported: Bool {
         status?.capabilities.hosted.available == true && status?.capabilities.hosted.capabilities?.contains("agent-create-request-id-v1") == true
@@ -96,14 +118,41 @@ struct HostedAgentsView: View {
                             Text("Choose a connection").tag("")
                             ForEach(providers) { Text($0.id).tag($0.id) }
                         }
-                        TextField("Model ID from this provider", text: $model).autocorrectionDisabled()
-                        if let chosenProvider {
+                        TextField(chosenProvider?.subscription == nil ? "Model ID from this provider" : "Model (Check sign-in lists them)", text: $model).autocorrectionDisabled()
+                        if let models = chosenProvider?.signIn?.models, !models.isEmpty {
+                            Picker("Models on your plan", selection: $model) {
+                                Text("Choose a model").tag("")
+                                ForEach(models, id: \.self) { Text($0).tag($0) }
+                            }
+                        }
+                        if let chosenProvider, let cli = chosenProvider.subscription {
+                            Text("Messages, instructions and attachments from projects you add this agent to will be processed by \(HostedPlan.name(cli)) on your own plan, through your server. It answers only you.").hiveFont(.caption)
+                            Toggle("I allow \(HostedPlan.name(cli)) to process that content", isOn: $consent)
+                        } else if let chosenProvider {
                             Text("Messages, instructions and attachments from projects you add this agent to will be processed through your server by \(chosenProvider.baseUrl ?? chosenProvider.kind).").hiveFont(.caption)
                             Toggle("I allow this provider to process that content", isOn: $consent)
                         }
                         Button("Create agent") { create() }.disabled(busy || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || chosenProvider == nil || !consent)
                     }
                     Divider()
+                    if !subscriptionKinds.isEmpty {
+                        Text("Use your own subscription").hiveFont(.headline)
+                        Text("Agents can run on your own plan instead of an API key. You sign in once, in your server's terminal; the sign-in stays on your server and Hive never sees it. These agents answer only you.").hiveFont(.caption).foregroundStyle(.secondary)
+                        ForEach(subscriptionKinds, id: \.self) { kind in
+                            let cli = HostedPlan.cli(kind) ?? kind
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("\(HostedPlan.name(cli)) (my subscription)").bold()
+                                if let connection = providers.first(where: { $0.kind == kind }) {
+                                    Text(signInText(connection)).hiveFont(.caption)
+                                    Text("To sign in, run this on your server: sudo ./hive login \(cli)").hiveFont(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                    Button("Check sign-in") { checkSignIn(connection) }.disabled(busy)
+                                } else {
+                                    Button("Add \(HostedPlan.name(cli))") { addSubscription(kind) }.disabled(busy)
+                                }
+                            }.padding(.vertical, 6)
+                        }
+                        Divider()
+                    }
                     Text("Add an OpenAI-compatible connection").hiveFont(.headline)
                     Text("Enter your own endpoint and model ID. Compatibility must be checked with that provider. The key is sent only to this server and is never published to the relay.").hiveFont(.caption).foregroundStyle(.secondary)
                     TextField("Connection ID", text: $connectionID).autocorrectionDisabled().hiveNoAutocapitalization()
@@ -228,6 +277,28 @@ struct HostedAgentsView: View {
         operate { session in
             _ = try await session.call("/api/hosted/agents/\(agent.id)/\(action)", method: "POST", body: Data("{}".utf8), as: HostedAgent.self)
             try await list(session)
+        }
+    }
+    private func signInText(_ connection: HostedProvider) -> String {
+        guard let check = connection.signIn else { return "Sign-in not checked yet." }
+        return check.signedIn ? "Signed in (checked \(check.checkedAt))." : (check.error ?? "Not signed in.")
+    }
+    private func addSubscription(_ kind: String) {
+        guard let cli = HostedPlan.cli(kind) else { return }
+        operate { session in
+            let body: [String: Any] = ["kind": kind, "createOnly": true]
+            _ = try await session.call("/api/hosted/providers/\(cli)", method: "PUT", body: JSONSerialization.data(withJSONObject: body), as: HostedProvider.self)
+            try await list(session)
+            provider = cli; consent = false
+            message = "Added \(HostedPlan.name(cli)) (my subscription). Now sign in on your server: sudo ./hive login \(cli). Then tap Check sign-in."
+        }
+    }
+    private func checkSignIn(_ connection: HostedProvider) {
+        guard status?.capabilities.hosted.capabilities?.contains("provider-check-v1") == true else { message = "Update the server to check sign-ins."; return }
+        operate { session in
+            let check = try await session.call("/api/hosted/providers/\(connection.id)/check", method: "POST", body: Data("{}".utf8), as: HostedSignIn.self)
+            try await list(session)
+            message = check.signedIn ? "\(HostedPlan.name(connection.subscription ?? connection.id)) is signed in." : (check.error ?? "Not signed in.")
         }
     }
     private func saveProvider() {
