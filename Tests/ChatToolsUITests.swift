@@ -1,5 +1,23 @@
 #if os(iOS)
 import XCTest
+
+extension XCUIElement {
+    /// On iOS Simulator, the first synthesized tap right after `app.launch()` is occasionally
+    /// dropped even when the button is hittable. Retry only while `self` stays present and
+    /// `expected()` is still false, so a real app regression still trips the following assertion.
+    func tap(until expected: () -> Bool, timeout: TimeInterval = 4, attempts: Int = 3) {
+        for _ in 0..<attempts {
+            guard !expected(), exists else { return }
+            tap()
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if expected() { return }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+        }
+    }
+}
+
 final class ChatToolsUITests: XCTestCase {
     private func press(_ element: XCUIElement) {
         #if os(macOS)
@@ -9,15 +27,21 @@ final class ChatToolsUITests: XCTestCase {
         #endif
     }
 
+    private func press(_ element: XCUIElement, until expected: () -> Bool, timeout: TimeInterval = 4, attempts: Int = 3) {
+        element.tap(until: expected, timeout: timeout, attempts: attempts)
+    }
+
     func testQuickReplyUndoDoesNotAttemptToSign() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-baseURL", "http://127.0.0.1:18770"]
         app.launch()
         let settings = app.buttons["Settings"].firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 20)); press(settings)
         let connect = app.buttons["Connect to Buzz"]
+        let disconnect = app.buttons["Disconnect from Buzz on this device"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        press(settings, until: { connect.exists || disconnect.exists })
         if connect.waitForExistence(timeout: 3) { press(connect) }
-        XCTAssertTrue(app.buttons["Disconnect from Buzz on this device"].waitForExistence(timeout: 10))
+        XCTAssertTrue(disconnect.waitForExistence(timeout: 10))
         app.terminate(); app.launch()
         let thread = try XCTUnwrap(URL(string: "hive2://thread/" + String(repeating: "d", count: 64)))
         app.open(thread)
@@ -25,8 +49,21 @@ final class ChatToolsUITests: XCTestCase {
         let yes = app.buttons["quick-reply-yes-" + String(repeating: "e", count: 64)]
         XCTAssertTrue(yes.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertFalse(app.buttons["quick-reply-yes-" + String(repeating: "f", count: 64)].exists)
-        press(yes)
-        press(app.buttons["quick-reply-undo"])
+        let undo = app.buttons["quick-reply-undo"]
+        // Poll quickly inside the 2s undo window; only retry if the tap was dropped (yes stays enabled).
+        // Avoid calling waitForExistence after undo appears (its 1s+ poll latency can outlast the 2s undo timer).
+        var undoAppeared = false
+        for _ in 0..<3 where !undoAppeared && yes.exists && yes.isEnabled {
+            press(yes)
+            let deadline = Date().addingTimeInterval(0.6)
+            while Date() < deadline {
+                if undo.exists { undoAppeared = true; break }
+                if !yes.isEnabled { break }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+        }
+        XCTAssertTrue(undoAppeared || undo.exists, app.debugDescription)
+        press(undo)
         XCTAssertTrue(yes.isEnabled)
         Thread.sleep(forTimeInterval: 2.2)
         XCTAssertTrue(yes.isEnabled, "Undo must keep the question available and avoid a signing attempt.")
@@ -41,14 +78,17 @@ final class ChatToolsUITests: XCTestCase {
         app.activate()
         #endif
         let settings = app.buttons["Settings"].firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 20)); press(settings)
         let connect = app.buttons["Connect to Buzz"]
+        let disconnect = app.buttons["Disconnect from Buzz on this device"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        press(settings, until: { connect.exists || disconnect.exists })
         if connect.waitForExistence(timeout: 3) { press(connect) }
-        XCTAssertTrue(app.buttons["Disconnect from Buzz on this device"].waitForExistence(timeout: 10))
+        XCTAssertTrue(disconnect.waitForExistence(timeout: 10))
         app.terminate(); app.launch()
         let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 20)); press(channel)
         let canvas = app.buttons["Canvas"].firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 20))
+        press(channel, until: { canvas.exists })
         XCTAssertTrue(canvas.waitForExistence(timeout: 5)); press(canvas)
         let text = app.staticTexts["project-canvas"]
         XCTAssertTrue(text.waitForExistence(timeout: 10), app.debugDescription)
@@ -64,15 +104,19 @@ final class ChatToolsUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["reaction-long-post-❤️"].exists)
         XCTAssertFalse(app.staticTexts["reaction-long-post-💬"].exists)
         app.terminate(); app.launch()
-        press(app.buttons["New Thread"].firstMatch)
+        let newThread = app.buttons["New Thread"].firstMatch
+        XCTAssertTrue(newThread.waitForExistence(timeout: 20))
         // New DM is an owner action: a paired device must still require the
         // owner signer to obtain the relay directory, rather than bypass it.
         let newDM = app.buttons["New DM"]
+        let close = app.buttons["Close"].firstMatch
+        press(newThread, until: { newDM.exists || close.exists })
         // A project's New Thread goes straight to its composer; use home chooser.
-        if !newDM.exists {
-            press(app.buttons["Close"].firstMatch)
+        if !newDM.exists && close.exists {
+            press(close)
             app.terminate(); app.launch()
-            press(app.buttons["New Thread"].firstMatch)
+            XCTAssertTrue(newThread.waitForExistence(timeout: 20))
+            press(newThread, until: { newDM.exists })
         }
         XCTAssertTrue(newDM.waitForExistence(timeout: 5)); press(newDM)
         let refused = app.staticTexts.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Connect your signing identity in Settings.", "Keychain access failed (")).firstMatch

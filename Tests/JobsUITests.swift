@@ -26,7 +26,7 @@ final class JobsUITests: XCTestCase {
         XCTAssertTrue(open.hasFocus)
         XCUIRemote.shared.press(.select)
         #else
-        open.tap()
+        open.tap(until: { app.staticTexts["Failed"].exists })
         #endif
         XCTAssertTrue(app.staticTexts["Failed"].waitForExistence(timeout: 15))
         // Routines: a Hive-made one that got no reply, and a foreign workflow.
@@ -58,9 +58,9 @@ final class JobsUITests: XCTestCase {
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-baseURL", "http://127.0.0.1:18769"]
         app.launch()
         let open = app.buttons["jobs-open"]
-        XCTAssertTrue(open.waitForExistence(timeout: 20))
-        open.tap()
         let new = app.buttons["routine-new"]
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        open.tap(until: { new.exists })
         XCTAssertTrue(new.waitForExistence(timeout: 15))
         new.tap()
         XCTAssertTrue(app.navigationBars["New Routine"].waitForExistence(timeout: 10))

@@ -13,9 +13,9 @@ final class SearchSnoozeUITests: XCTestCase {
     func testSearchOpensReadyToType() throws {
         let app = launch()
         let search = app.buttons["hive-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 20))
-        search.tap()
         let field = app.textFields["hive-search-field"]
+        XCTAssertTrue(search.waitForExistence(timeout: 20))
+        search.tap(until: { field.exists })
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         // No tap on the field: typing must land in it straight away.
         app.typeText("ab")
@@ -26,9 +26,10 @@ final class SearchSnoozeUITests: XCTestCase {
     func testSearchListsNewestThreadFirstOncePerThread() throws {
         let app = launch()
         let search = app.buttons["hive-search"]
+        let field = app.textFields["hive-search-field"]
         XCTAssertTrue(search.waitForExistence(timeout: 20))
-        search.tap()
-        XCTAssertTrue(app.textFields["hive-search-field"].waitForExistence(timeout: 10))
+        search.tap(until: { field.exists })
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
         app.typeText("quota")
         let newest = app.buttons["search-hit-search-new"]
         let middle = app.buttons["search-hit-search-mid"]
@@ -42,10 +43,12 @@ final class SearchSnoozeUITests: XCTestCase {
 
     func testSnoozeOffersSetTimeInsteadOfWhenIHaveTime() throws {
         let app = launch(baseURL: "http://127.0.0.1:18764")
+        // Next exists from launch before triage loads; wait for the payload so Next has a thread to open.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "need you")).firstMatch.waitForExistence(timeout: 20))
         let next = app.buttons["Next"].firstMatch
-        XCTAssertTrue(next.waitForExistence(timeout: 20))
-        next.tap()
         let snooze = app.buttons["Snooze…"].firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 20))
+        next.tap(until: { snooze.exists })
         XCTAssertTrue(snooze.waitForExistence(timeout: 15))
         snooze.tap()
         let setTime = app.buttons["Set time…"].firstMatch
@@ -59,9 +62,10 @@ final class SearchSnoozeUITests: XCTestCase {
     func testWakeSettledThreadFromSearch() throws {
         let app = launch(baseURL: "http://127.0.0.1:18764")
         let search = app.buttons["hive-search"]
+        let field = app.textFields["hive-search-field"]
         XCTAssertTrue(search.waitForExistence(timeout: 20))
-        search.tap()
-        XCTAssertTrue(app.textFields["hive-search-field"].waitForExistence(timeout: 10))
+        search.tap(until: { field.exists })
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
         app.typeText("quota")
         let hit = app.buttons["search-hit-search-new"]
         XCTAssertTrue(hit.waitForExistence(timeout: 10))

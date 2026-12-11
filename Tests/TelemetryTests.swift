@@ -23,8 +23,9 @@ final class TelemetryTests: XCTestCase {
         preview.name = "iPhone GPU usage bar"
         preview.lifetime = .keepAlways
         add(preview)
-        quota.tap()
-        XCTAssertTrue(app.staticTexts["Quota exhausted"].waitForExistence(timeout: 5))
+        let exhausted = app.staticTexts["Quota exhausted"]
+        quota.tap(until: { exhausted.exists })
+        XCTAssertTrue(exhausted.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["5h window · 20% used"].exists)
         XCTAssertTrue(app.staticTexts["1wk window · 100% used"].exists)
         app.buttons["Close"].tap()
@@ -61,10 +62,8 @@ final class TelemetryTests: XCTestCase {
         XCTAssertFalse(app.buttons["quota-codex"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["gpu-usage"].firstMatch.exists)
         XCTAssertEqual(grid.buttons.count, 30)
-        app.buttons["Next"].tap()
-        let card = app.buttons["deck-card"].firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 20))
-        card.tap()
+        app.buttons["Next"].tap(until: { app.buttons["deck-card"].exists })
+        app.buttons["deck-card"].tap(until: { app.staticTexts["Codex"].exists })
         XCTAssertTrue(app.staticTexts["Codex"].waitForExistence(timeout: 10))
     }
 }

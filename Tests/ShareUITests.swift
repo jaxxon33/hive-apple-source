@@ -9,8 +9,8 @@ final class ShareUITests: XCTestCase {
         app.launch()
         let share = app.buttons["Share fixture link"]
         XCTAssertTrue(share.waitForExistence(timeout: 10)); share.tap()
-        openHive(app)
         let note = app.textViews["Optional note"]
+        openHive(app, expecting: note)
         XCTAssertTrue(note.waitForExistence(timeout: 15), app.debugDescription)
         let agent = app.buttons["Fixture Agent"]
         reveal(agent, in: app, swipeUp: true)
@@ -27,7 +27,7 @@ final class ShareUITests: XCTestCase {
             let close = app.buttons["Close"].firstMatch
             if close.exists { close.tap() }
         }
-        share.tap(); openHive(app)
+        share.tap(); openHive(app, expecting: note)
         XCTAssertTrue(note.waitForExistence(timeout: 15))
         XCTAssertEqual(note.value as? String, "Remember this shared link")
         reveal(agent, in: app, swipeUp: true)
@@ -63,13 +63,17 @@ final class ShareUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 5), .completed)
     }
 
-    private func openHive(_ app: XCUIApplication) {
+    private func openHive(_ app: XCUIApplication, expecting note: XCUIElement) {
         let hive = app.cells["Hive 2"].firstMatch
         if !hive.waitForExistence(timeout: 3) {
             let more = app.cells["More"].firstMatch
             if more.exists { more.tap() }
         }
         XCTAssertTrue(hive.waitForExistence(timeout: 10), app.debugDescription)
-        hive.tap()
+        // The system share sheet can still be animating when Hive 2 appears and swallow the tap.
+        for _ in 0..<3 where !note.exists && hive.exists {
+            hive.tap()
+            if note.waitForExistence(timeout: 5) { break }
+        }
     }
 }

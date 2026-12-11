@@ -23,7 +23,7 @@ final class HostedProviderUITests: XCTestCase {
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-baseURL", "http://127.0.0.1:18770"]
         app.launch()
         let settings = app.buttons["Settings"].firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 20)); settings.tap()
+        XCTAssertTrue(settings.waitForExistence(timeout: 20)); settings.tap(until: { !settings.exists })
         let agents = app.buttons["Agents…"]
         reveal(agents, in: app); agents.tap()
         let id = app.textFields["provider-id-input"]

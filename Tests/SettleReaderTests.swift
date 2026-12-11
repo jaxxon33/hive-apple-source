@@ -12,7 +12,10 @@ final class SettleReaderTests: XCTestCase {
         // Read up to the first post, so the thread opens below it with newer posts left.
         app.launchArguments = ["-baseURL", "http://127.0.0.1:18764", "-threadLastRead.root", "post-0"]
         app.launch()
+        // Next exists from launch before triage loads; wait for the payload so Next has a thread to open.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "need you")).firstMatch.waitForExistence(timeout: 20))
         let next = app.buttons["Next"].firstMatch
+        let settle = app.buttons["settle-thread"]
         XCTAssertTrue(next.waitForExistence(timeout: 20))
         #if os(tvOS)
         for _ in 0..<8 {
@@ -27,12 +30,9 @@ final class SettleReaderTests: XCTestCase {
         XCTAssertTrue(card.hasFocus)
         XCUIRemote.shared.press(.select)
         #else
-        next.tap()
-        let card = app.buttons["deck-card"].firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 20))
-        card.tap()
+        next.tap(until: { app.buttons["deck-card"].exists })
+        app.buttons["deck-card"].tap(until: { settle.exists })
         #endif
-        let settle = app.buttons["settle-thread"]
         XCTAssertTrue(settle.waitForExistence(timeout: 15))
         XCTAssertFalse(settle.isEnabled)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'newer below'")).firstMatch.exists)
@@ -110,13 +110,13 @@ final class SettleReaderTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-baseURL", "http://127.0.0.1:18764", "-threadLastRead.root", ""]
         app.launch()
+        // Next exists from launch before triage loads; wait for the payload so Next has a thread to open.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "need you")).firstMatch.waitForExistence(timeout: 20))
         let next = app.buttons["Next"].firstMatch
-        XCTAssertTrue(next.waitForExistence(timeout: 20))
-        next.tap()
-        let card = app.buttons["deck-card"].firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 20))
-        card.tap()
         let newest = app.textViews["message-body-post-3"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20))
+        next.tap(until: { app.buttons["deck-card"].exists })
+        app.buttons["deck-card"].tap(until: { newest.exists })
         XCTAssertTrue(newest.waitForExistence(timeout: 15))
         let shown = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: newest)
         wait(for: [shown], timeout: 10)

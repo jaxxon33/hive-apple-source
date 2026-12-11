@@ -13,8 +13,8 @@ final class ComposerTests: XCTestCase {
             "-hive2.draft.http://127.0.0.1:18762.channel-0.root", ""]
         app.launch()
         let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap(until: { thread.exists })
         XCTAssertTrue(thread.waitForExistence(timeout: 5)); thread.tap()
         app.buttons["Reply"].tap()
         let signingError = app.staticTexts.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
@@ -27,7 +27,8 @@ final class ComposerTests: XCTestCase {
         cancel.tap()
         XCTAssertTrue(app.textViews["Message text"].waitForExistence(timeout: 5))
         app.buttons["Add Files"].tap()
-        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 8), "The file picker should open without a signing prompt.")
+        // The Files picker is a separate system process; on a busy simulator it took ~10s to appear.
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 20), "The file picker should open without a signing prompt.")
         XCTAssertEqual(signingError.count, 0)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Send"].exists)
@@ -42,8 +43,8 @@ final class ComposerTests: XCTestCase {
             "-hive2.draft.http://127.0.0.1:18762.channel-0.root", ""]
         app.launch()
         let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap(until: { thread.exists })
         XCTAssertTrue(thread.waitForExistence(timeout: 5)); thread.tap()
         app.buttons["Reply"].tap()
         let speak = app.buttons["composer-speak"]
@@ -61,8 +62,8 @@ final class ComposerTests: XCTestCase {
             "-hive2.draft.http://127.0.0.1:18762.channel-0.root", ""]
         app.launch()
         let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap(until: { thread.exists })
         XCTAssertTrue(thread.waitForExistence(timeout: 5)); thread.tap()
         app.buttons["Reply"].tap()
         let agent = app.buttons["composer-recipient-" + String(repeating: "0", count: 64)]
@@ -96,8 +97,8 @@ final class ComposerTests: XCTestCase {
             "-hive2.draft.http://127.0.0.1:18762.channel-0.root", ""]
         app.launch()
         let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap(until: { thread.exists })
         XCTAssertTrue(thread.waitForExistence(timeout: 5)); thread.tap()
         let tile = app.buttons["recipient-" + String(repeating: "0", count: 64)]
         XCTAssertTrue(tile.waitForExistence(timeout: 5)); tile.tap()
@@ -125,8 +126,8 @@ final class ComposerTests: XCTestCase {
             "-hive2.draft.http://127.0.0.1:18762.channel-0.root", ""]
         app.launch()
         let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap(until: { thread.exists })
         XCTAssertTrue(thread.waitForExistence(timeout: 5)); thread.tap()
         app.buttons["Reply"].tap()
         // No typing: a saved draft would leak into the other composer tests.
@@ -146,9 +147,9 @@ final class ComposerTests: XCTestCase {
         app.launchArguments = ["-baseURL", "http://127.0.0.1:18762"]
         app.launch()
         let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 15))
-        channel.tap()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 15))
+        channel.tap(until: { thread.exists })
         XCTAssertTrue(thread.waitForExistence(timeout: 5)); thread.tap()
         let reply = app.buttons["Reply"]
         XCTAssertTrue(reply.waitForExistence(timeout: 5)); reply.tap()
@@ -177,8 +178,8 @@ final class ComposerTests: XCTestCase {
                                "-hive2.draft.http://127.0.0.1:18762.channel-0.root", ""]
         app.launch()
         let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap(until: { thread.exists })
         XCTAssertTrue(thread.waitForExistence(timeout: 5)); thread.tap()
         let message = app.textViews["message-body-long-post"]
         XCTAssertTrue(message.waitForExistence(timeout: 5))
@@ -212,8 +213,8 @@ final class ComposerTests: XCTestCase {
             "-hive2.draft.http://127.0.0.1:18762.channel-0.root", ""]
         app.launch()
         let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap(until: { thread.exists })
         XCTAssertTrue(thread.waitForExistence(timeout: 5)); thread.tap()
         app.buttons["Reply"].tap()
         let addTile = app.buttons["composer-add-people"]
@@ -234,8 +235,9 @@ final class ComposerTests: XCTestCase {
         app.launchArguments = ["-baseURL", "http://127.0.0.1:18762"]
         app.launch()
         let newThread = app.buttons["New Thread"]
-        XCTAssertTrue(newThread.waitForExistence(timeout: 15)); newThread.tap()
-        app.buttons["New Project"].tap()
+        let newProject = app.buttons["New Project"]
+        XCTAssertTrue(newThread.waitForExistence(timeout: 15)); newThread.tap(until: { newProject.exists })
+        newProject.tap()
         let name = app.textFields["Project name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Fixture Agent"].waitForExistence(timeout: 5))
@@ -346,8 +348,8 @@ final class ComposerTests: XCTestCase {
             "-hive2.draft.http://127.0.0.1:18762.channel-0.root", ""]
         app.launch()
         let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap(until: { thread.exists })
         XCTAssertTrue(thread.waitForExistence(timeout: 5)); thread.tap()
         app.buttons["Reply"].tap()
         let editor = app.textViews["Message text"]

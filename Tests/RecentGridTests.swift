@@ -12,8 +12,8 @@ final class RecentGridTests: XCTestCase {
         let firstProject = topLeft(home.buttons.allElementsBoundByIndex)
         XCTAssertTrue(firstProject.label.contains("@Zulu"), firstProject.label)
         attach(app, "Latest activity project first")
-        firstProject.tap()
         let newest = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Newest reply")).firstMatch
+        firstProject.tap(until: { newest.exists })
         let newerRoot = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Newer root")).firstMatch
         XCTAssertTrue(newest.waitForExistence(timeout: 10))
         XCTAssertTrue(newerRoot.exists)

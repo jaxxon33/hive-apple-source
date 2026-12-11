@@ -97,7 +97,7 @@ final class DesktopUITests: XCTestCase {
         XCTAssertTrue(tile.hasFocus)
         XCUIRemote.shared.press(.select)
         #else
-        tile.tap()
+        tile.tap(until: { app.buttons["desktop-stop"].exists })
         #endif
     }
 

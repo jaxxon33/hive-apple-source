@@ -28,8 +28,8 @@ final class WorkingUITests: XCTestCase {
         XCTAssertTrue(card.hasFocus)
         XCUIRemote.shared.press(.select)
         #else
-        channel.tap()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        channel.tap(until: { thread.exists })
         XCTAssertTrue(thread.waitForExistence(timeout: 10))
         XCTAssertEqual(thread.value as? String, "Agent working")
         thread.tap()
