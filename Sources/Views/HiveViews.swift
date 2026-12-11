@@ -795,7 +795,7 @@ struct ThreadView: View {
                                 Text(option)
                             }
                         }
-                        .tint(selected ? .accentColor : nil)
+                        .tint(onTap || selected ? Color.accentColor : Color.secondary)
                         .accessibilityLabel(onTap ? "\(option) to \(event.label)" : option)
                         .accessibilityAddTraits(selected ? .isSelected : [])
                         .accessibilityIdentifier("quick-reply-\(id)")
