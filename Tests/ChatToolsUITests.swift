@@ -70,9 +70,10 @@ final class ChatToolsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Retry Yes"].exists)
 
         // Multiple choice: Send waits for the pick-one answer; all-that-apply toggles; Undo still holds.
+        app.open(try XCTUnwrap(URL(string: "hive2://thread/" + String(repeating: "8", count: 64))))
         let multi = String(repeating: "9", count: 64)
         let send = app.buttons["quick-reply-send-" + multi]
-        XCTAssertTrue(send.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(send.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertFalse(send.isEnabled)
         let iphone = app.buttons["quick-reply-1-iphone-" + multi]
         press(iphone, until: { iphone.isSelected })

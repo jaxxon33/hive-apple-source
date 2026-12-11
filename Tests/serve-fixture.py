@@ -72,17 +72,21 @@ chat_events = [dict(id=f"chat-{i}", pubkey=f"{20+i:064x}", label=label, createdA
 if chat_fixture:
     thread = dict(thread, title="Agent bubble colours", lastId="chat-4", count=len(chat_events), reportKind="question")
 
-quick_root, quick_ask, open_question, multi_ask = "d" * 64, "e" * 64, "f" * 64, "9" * 64
+quick_root, quick_ask, open_question, multi_root, multi_ask = "d" * 64, "e" * 64, "f" * 64, "8" * 64, "9" * 64
 quick_owner = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
 quick_thread = dict(thread, rootId=quick_root, channelId="channel-1", channelName="channel-01",
-                    rootSnippet="Quick reply fixture", lastId=quick_ask, count=3)
+                    rootSnippet="Quick reply fixture", lastId=quick_ask, count=2)
 quick_events = [dict(id=event_id, pubkey=f"{1:064x}", label="Other Agent 01", createdAt=now,
                      content=text, mentionsOwner=True)
                 for event_id, text in [
-                    (multi_ask, "Two quick ones.\n\n**Which build?**\nChoices: Beta / Release\n\n"
-                                "Which devices?\nChoices (all that apply): iPhone / iPad / Mac\nStatus: question"),
                     (open_question, "Which build?\nStatus: question"),
                     (quick_ask, "Run the checks?\nChoices: Yes / No\nStatus: question")]]
+# Its own thread, so every option fits above the iPhone action panel without scrolling.
+multi_thread = dict(thread, rootId=multi_root, channelId="channel-1", channelName="channel-01",
+                    rootSnippet="Multiple choice fixture", lastId=multi_ask, count=1)
+multi_events = [dict(id=multi_ask, pubkey=f"{1:064x}", label="Other Agent 01", createdAt=now, mentionsOwner=True,
+                     content="Two quick ones.\n\n**Which build?**\nChoices: Beta / Release\n\n"
+                             "Which devices?\nChoices (all that apply): iPhone / iPad / Mac\nStatus: question")]
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
@@ -254,6 +258,8 @@ class Handler(BaseHTTPRequestHandler):
                                      content=content, mentionsOwner=True, images=[image_url] if image_fixture else [])], total=1, truncated=False)
             if tools_fixture and parse_qs(urlparse(self.path).query).get("root") == [quick_root]:
                 data = dict(ownerPubkey=quick_owner, events=quick_events, total=len(quick_events), truncated=False)
+            if tools_fixture and parse_qs(urlparse(self.path).query).get("root") == [multi_root]:
+                data = dict(ownerPubkey=quick_owner, events=multi_events, total=len(multi_events), truncated=False)
         elif self.path.startswith("/api/triage"):
             if settle_fixture:
                 settle_threads = [dict(thread, lastId="post-3", count=4, status=("snoozed" if (snoozed or "root" in snoozed_ids) else "settled" if settled else "needs_you"))]
@@ -273,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
                             counts=dict(decisions=1, done=0, unclassified=0, waiting=0, seedsDue=0),
                             threads=(cell_threads if cell_text_fixture else (recent_threads if recent_fixture else [thread])), channels=channels)
             if tools_fixture:
-                data["threads"].append(quick_thread)
+                data["threads"] += [quick_thread, multi_thread]
         elif self.path == "/api/usage" and not os.getenv("HIVE_FIXTURE_NO_TELEMETRY"):
             data = dict(refreshedAt=now, cacheSeconds=300, providers=[
                 dict(id="codex", label="Codex", status="ok", scope="Account-wide quota", note="Two rolling windows", metrics=[
