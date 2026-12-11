@@ -22,6 +22,11 @@ final class WorkingUITests: XCTestCase {
         for _ in 0..<8 where !next.hasFocus { XCUIRemote.shared.press(.right) }
         XCTAssertTrue(next.hasFocus)
         XCUIRemote.shared.press(.select)
+        let card = app.buttons["deck-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        for _ in 0..<8 where !card.hasFocus { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(card.hasFocus)
+        XCUIRemote.shared.press(.select)
         #else
         channel.tap()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch

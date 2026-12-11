@@ -269,3 +269,78 @@ enum NextThread {
         return next.rootId == current.rootId ? nil : next
     }
 }
+
+
+/// Where a deck's queue is drawn from. Home is every project; a project deck is one channel.
+enum DeckScope: Equatable {
+    case home
+    case project(String)
+
+    func contains(_ thread: TriageThread) -> Bool {
+        switch self {
+        case .home: return true
+        case .project(let id): return thread.channelId == id
+        }
+    }
+}
+
+enum DeckEnd: Equatable {
+    case allClear
+    case pending(Int)
+
+    var label: String {
+        switch self {
+        case .allClear: return "All clear"
+        case .pending(let count): return "End of review, \(count) left pending"
+        }
+    }
+}
+
+enum DeckPlace: Equatable {
+    case card(String)
+    case end(DeckEnd)
+}
+
+/// One pass of needs-you threads in the same order as `NextThread.pick`.
+/// Built once when the deck opens. Do not step with `pick`: it wraps.
+struct DeckQueue: Equatable {
+    var rootIds: [String]
+    var index: Int
+
+    static func build(_ threads: [TriageThread], scope: DeckScope) -> DeckQueue {
+        func rank(_ t: TriageThread) -> Int { t.isAsk ? 0 : (t.reportKind == "done" ? 2 : 1) }
+        let rootIds = threads.enumerated().filter { item in
+            item.element.status == .needsYou && scope.contains(item.element)
+        }.sorted { lhs, rhs in
+            (rank(lhs.element), lhs.offset) < (rank(rhs.element), rhs.offset)
+        }.map(\.element.rootId)
+        return DeckQueue(rootIds: rootIds, index: 0)
+    }
+
+    func resolved(in threads: [TriageThread], scope: DeckScope) -> DeckQueue {
+        var index = self.index
+        while index < rootIds.count {
+            let id = rootIds[index]
+            if let thread = threads.first(where: { $0.rootId == id }), thread.status == .needsYou, scope.contains(thread) {
+                break
+            }
+            index += 1
+        }
+        return index == self.index ? self : DeckQueue(rootIds: rootIds, index: index)
+    }
+
+    /// Drop `rootId` when it is still the card on screen. A card that has already
+    /// left needs-you is not followed by an extra skip.
+    func dropping(_ rootId: String, in threads: [TriageThread], scope: DeckScope) -> DeckQueue {
+        let resolved = resolved(in: threads, scope: scope)
+        guard resolved.index < resolved.rootIds.count, resolved.rootIds[resolved.index] == rootId else { return resolved }
+        return DeckQueue(rootIds: resolved.rootIds, index: resolved.index + 1).resolved(in: threads, scope: scope)
+    }
+
+    func place(in threads: [TriageThread], scope: DeckScope) -> DeckPlace {
+        let resolved = resolved(in: threads, scope: scope)
+        if resolved.index < resolved.rootIds.count { return .card(resolved.rootIds[resolved.index]) }
+        let count = threads.filter { $0.status == .needsYou && scope.contains($0) }.count
+        return .end(count == 0 ? .allClear : .pending(count))
+    }
+}

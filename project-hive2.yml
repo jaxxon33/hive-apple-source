@@ -255,7 +255,7 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     deploymentTarget: "17.0"
-    sources: [Tests/HostedProviderUITests.swift, Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/DesktopUITests.swift, Tests/WorkingUITests.swift, Tests/SearchSnoozeUITests.swift, Tests/BubbleHeaderTests.swift, Tests/GridTests.swift, Tests/RecentGridTests.swift, Tests/TelemetryTests.swift, Tests/ComposerTests.swift, Tests/QuotaTests.swift, Tests/SettleReaderTests.swift, Tests/ReadingProgressTests.swift, Tests/ProgressCardsTests.swift, Sources/Models/ProgressCards.swift, Tests/ApprovalCardsTests.swift, Sources/Models/ApprovalCards.swift, Tests/ActivityOrderTests.swift, Tests/QuietProjectsTests.swift, Sources/Models/QuietProjects.swift, Tests/NextThreadTests.swift, Tests/PhotoPreviewTests.swift, Tests/FlatHexGridTests.swift, Sources/Views/FlatHexGridLayout.swift, Sources/Models/ActivityOrder.swift, Tests/MessageImagesTests.swift, Sources/Models/MessageImages.swift, Sources/Models/ThreadReadingProgress.swift, Sources/Models/ThreadOpenPosition.swift, Sources/Models/Telemetry.swift, Sources/Models/Triage.swift]
+    sources: [Tests/HostedProviderUITests.swift, Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/DesktopUITests.swift, Tests/WorkingUITests.swift, Tests/SearchSnoozeUITests.swift, Tests/BubbleHeaderTests.swift, Tests/GridTests.swift, Tests/RecentGridTests.swift, Tests/TelemetryTests.swift, Tests/ComposerTests.swift, Tests/QuotaTests.swift, Tests/SettleReaderTests.swift, Tests/ReadingProgressTests.swift, Tests/ProgressCardsTests.swift, Sources/Models/ProgressCards.swift, Tests/ApprovalCardsTests.swift, Sources/Models/ApprovalCards.swift, Tests/ActivityOrderTests.swift, Tests/QuietProjectsTests.swift, Sources/Models/QuietProjects.swift, Tests/DeckScreenshotTests.swift, Tests/NextThreadTests.swift, Tests/PhotoPreviewTests.swift, Tests/FlatHexGridTests.swift, Sources/Views/FlatHexGridLayout.swift, Sources/Models/ActivityOrder.swift, Tests/MessageImagesTests.swift, Sources/Models/MessageImages.swift, Sources/Models/ThreadReadingProgress.swift, Sources/Models/ThreadOpenPosition.swift, Sources/Models/Telemetry.swift, Sources/Models/Triage.swift]
     dependencies:
       - target: Hive2Pad
     settings:
@@ -295,7 +295,7 @@ targets:
     type: bundle.ui-testing
     platform: macOS
     deploymentTarget: "14.0"
-    sources: [Tests/PairingVisibilityUITests.swift, Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/DesktopUITests.swift]
+    sources: [Tests/PairingVisibilityUITests.swift, Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/DesktopUITests.swift, Tests/DeckUITests.swift]
     dependencies:
       - target: Hive2MacUITestHost
     settings:

@@ -10,6 +10,11 @@ final class ScreenshotTests: XCTestCase {
         for _ in 0..<8 where !next.hasFocus { XCUIRemote.shared.press(.right) }
         XCTAssertTrue(next.hasFocus)
         XCUIRemote.shared.press(.select)
+        let card = app.buttons["deck-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        for _ in 0..<8 where !card.hasFocus { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(card.hasFocus)
+        XCUIRemote.shared.press(.select)
         let post = app.buttons["message-long-post"]
         XCTAssertTrue(post.waitForExistence(timeout: 20))
         let loaded = app.images.matching(NSPredicate(format: "identifier BEGINSWITH 'screenshot-loaded-'")).firstMatch
