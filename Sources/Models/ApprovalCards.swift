@@ -95,7 +95,7 @@ enum ApprovalCards {
     }
 }
 
-/// Multiple-choice questions (Paul, 2026-12-09). An agent message ending with
+/// Multiple-choice questions. An agent message ending with
 /// `Status: question` or `Status: review` offers options for every `Choices:`
 /// line: `Choices: A / B` is pick one, `Choices (all that apply): A / B` is pick
 /// any. The question is the nearest non-empty line above. Several questions may
