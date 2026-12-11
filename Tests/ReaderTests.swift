@@ -14,6 +14,11 @@ final class ReaderTests: XCTestCase {
         }
         XCTAssertTrue(next.hasFocus)
         XCUIRemote.shared.press(.select)
+        let card = app.buttons["deck-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        for _ in 0..<8 where !card.hasFocus { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(card.hasFocus)
+        XCUIRemote.shared.press(.select)
         let post = app.buttons["message-long-post"]
         XCTAssertTrue(post.waitForExistence(timeout: 20))
         XCTAssertEqual(app.buttons.matching(identifier: "message-long-post").count, 1)
@@ -101,7 +106,14 @@ final class ReaderTests: XCTestCase {
         }
         XCTAssertTrue(next.hasFocus, "Next not reachable from Settings: \(focusedLabel(app))")
         XCUIRemote.shared.press(.select)
+        let card = app.buttons["deck-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        for _ in 0..<8 where !card.hasFocus { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(card.hasFocus, "Deck card not focused: \(focusedLabel(app))")
+        XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.buttons["message-long-post"].waitForExistence(timeout: 20))
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         for _ in 0..<4 where !settings.hasFocus { XCUIRemote.shared.press(.right) }

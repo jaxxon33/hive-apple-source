@@ -21,8 +21,16 @@ final class SettleReaderTests: XCTestCase {
         }
         XCTAssertTrue(next.hasFocus)
         XCUIRemote.shared.press(.select)
+        let card = app.buttons["deck-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        for _ in 0..<8 where !card.hasFocus { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(card.hasFocus)
+        XCUIRemote.shared.press(.select)
         #else
         next.tap()
+        let card = app.buttons["deck-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
         #endif
         let settle = app.buttons["settle-thread"]
         XCTAssertTrue(settle.waitForExistence(timeout: 15))
@@ -105,6 +113,9 @@ final class SettleReaderTests: XCTestCase {
         let next = app.buttons["Next"].firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 20))
         next.tap()
+        let card = app.buttons["deck-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
         let newest = app.textViews["message-body-post-3"]
         XCTAssertTrue(newest.waitForExistence(timeout: 15))
         let shown = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: newest)

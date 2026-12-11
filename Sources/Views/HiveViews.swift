@@ -15,6 +15,7 @@ struct RootView: View {
         case quiet
         case desktop
         case jobs
+        case deck
     }
 
     var body: some View {
@@ -31,6 +32,7 @@ struct RootView: View {
                     case .focusedThread(let rootId, let eventId): ThreadView(rootId: rootId, path: $path, focusEventId: eventId)
                     case .settings: SettingsView()
                     case .filtered(let filter): FilteredThreadsView(filter: filter, path: $path)
+                    case .deck: DeckView(path: $path)
                     case .message(let event, let rootId, let names, let isOwner):
                         FullMessageView(event: event, rootId: rootId, mentionNames: names, isOwner: isOwner)
                     case .quiet: HiveHomeView(path: $path, quietOnly: true)
@@ -322,9 +324,7 @@ struct HiveHomeView: View {
                 #endif
                 #endif
                 Spacer()
-                Button("Next") {
-                    if let next = store.next(after: nil) { path = [.thread(next)] }
-                }
+                Button("Next") { path.append(.deck) }
                 #if HIVE2
                 Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }
                     .accessibilityLabel("Search")

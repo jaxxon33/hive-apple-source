@@ -8,6 +8,9 @@ final class PhotoPreviewTests: XCTestCase {
         let next = app.buttons["Next"].firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 20))
         next.tap()
+        let card = app.buttons["deck-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
         let preview = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'message-image-'")).firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 20))
         XCTAssertTrue(app.images["Photo preview"].waitForExistence(timeout: 20), "Preview bytes never loaded through hive-api")

@@ -48,7 +48,12 @@ if image_fixture:
 
 settle_fixture = bool(os.getenv("HIVE_FIXTURE_SETTLE"))
 settled = False
+snoozed = False
 archived_woken = False
+deck_extra = False
+snoozed_ids = set()
+fail_next_snooze = False
+triage_writes = []
 working_fixture = bool(os.getenv("HIVE_FIXTURE_WORKING"))
 working = True
 settle_events = [dict(id=f"post-{i}", label="Codex", createdAt=now,
@@ -79,15 +84,20 @@ quick_events = [dict(id=event_id, pubkey=f"{1:064x}", label="Other Agent 01", cr
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        global settled, archived_woken
+        global settled, archived_woken, snoozed, fail_next_snooze
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
         if tools_fixture and self.path == "/api/auth/device":
             data = dict(userCode="TESTCODE", deviceCode="fixture-device", expiresAt=now) if body.get("action") == "start" else (dict(status="pending") if os.getenv("HIVE_FIXTURE_PAIRING_PENDING") else dict(status="approved", token="public-tools-fixture-token", scope="triage", label="Fixture device"))
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(json.dumps(data).encode()); return
+        if settle_fixture and self.path == "/api/triage":
+            triage_writes.append(body)
         if settle_fixture and self.path == "/api/triage" and body.get("action") == "wake":
             ids = body.get("rootIds") or []
+            for item in ids:
+                snoozed_ids.discard(item)
             if "root" in ids:
                 settled = False
+                snoozed = False
             if "root-b" in ids:
                 archived_woken = True
             self.send_response(200)
@@ -95,14 +105,42 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"{}")
             return
-        if settle_fixture and self.path == "/api/triage" and body == dict(action="undo", rootIds=["root"]):
-            reply = {} if settled else dict(refused=["root"])
-            settled = False
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps(reply).encode())
-            return
+        if settle_fixture and self.path == "/api/triage" and body.get("action") == "snooze":
+            ids = body.get("rootIds") or []
+            if fail_next_snooze:
+                fail_next_snooze = False
+                err = json.dumps(dict(error="Snooze failed")).encode()
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(err)))
+                self.end_headers()
+                self.wfile.write(err)
+                return
+            if any(item in ("root", "root-2") for item in ids):
+                snoozed_ids.update(ids)
+                if "root" in ids:
+                    snoozed = True
+                    settled = False
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b"{}")
+                return
+        if settle_fixture and self.path == "/api/triage" and body.get("action") == "undo":
+            ids = body.get("rootIds") or []
+            if ids in (["root"], ["root-2"]):
+                target = ids[0]
+                had = (settled or snoozed) if target == "root" else (target in snoozed_ids)
+                reply = {} if had else dict(refused=ids)
+                snoozed_ids.discard(target)
+                if target == "root":
+                    settled = False
+                    snoozed = False
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(reply).encode())
+                return
         if not settle_fixture or self.path != "/api/triage" or body != dict(
                 action="settle", items=[dict(rootId="root", upTo="post-3", upToAt=now)]):
             self.send_error(400, "Wrong settlement bookmark")
@@ -114,7 +152,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"{}")
 
     def do_GET(self):
-        global settled, working, archived_woken
+        global settled, working, archived_woken, snoozed, deck_extra, fail_next_snooze
         if tools_fixture and self.path == "/api/setup/status":
             data = dict(mode="normal", claimed=True, ownerSource="config", installPubkey=None,
                         owner="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
@@ -175,8 +213,25 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers(); self.wfile.write(image); return
         elif self.path == "/test/reset" and settle_fixture:
             settled = False
+            snoozed = False
             archived_woken = False
+            deck_extra = False
+            snoozed_ids.clear()
+            fail_next_snooze = False
+            triage_writes.clear()
             data = {}
+        elif self.path.startswith("/test/deck-setup") and settle_fixture:
+            query = parse_qs(urlparse(self.path).query)
+            settled = False
+            snoozed = False
+            archived_woken = False
+            snoozed_ids.clear()
+            triage_writes.clear()
+            deck_extra = query.get("extra") == ["1"]
+            fail_next_snooze = query.get("fail_next_snooze") == ["1"]
+            data = dict(extra=deck_extra, fail_next_snooze=fail_next_snooze)
+        elif self.path == "/test/writes" and settle_fixture:
+            data = dict(writes=triage_writes)
         elif self.path == "/api/chat/config":
             data = dict(ownerPubkey="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
                         nip98EventsUrl="http://127.0.0.1:18762/events", relayUrl="ws://127.0.0.1:18762",
@@ -198,9 +253,23 @@ class Handler(BaseHTTPRequestHandler):
             if tools_fixture and parse_qs(urlparse(self.path).query).get("root") == [quick_root]:
                 data = dict(ownerPubkey=quick_owner, events=quick_events, total=len(quick_events), truncated=False)
         elif self.path.startswith("/api/triage"):
-            data = dict(revision=1, generatedAt=now, needsYou=1,
-                        counts=dict(decisions=1, done=0, unclassified=0, waiting=0, seedsDue=0),
-                        threads=([dict(thread, lastId="post-3", count=4, status="settled" if settled else "needs_you")] + ([dict(thread, rootId="root-b", channelId="channel-0", channelName="buzz-ui", rootSnippet="Archived search thread", lastId="post-3", count=4, status="needs_you")] if archived_woken else [])) if settle_fixture else (cell_threads if cell_text_fixture else (recent_threads if recent_fixture else [thread])), channels=channels)
+            if settle_fixture:
+                settle_threads = [dict(thread, lastId="post-3", count=4, status=("snoozed" if (snoozed or "root" in snoozed_ids) else "settled" if settled else "needs_you"))]
+                if deck_extra:
+                    settle_threads.append(dict(thread, rootId="root-2", channelId="channel-1", channelName="channel-01",
+                                               rootSnippet="Second deck fixture", lastSnippet="Second deck fixture",
+                                               lastId="post-3", count=4, reportKind="done",
+                                               status=("snoozed" if "root-2" in snoozed_ids else "needs_you")))
+                if archived_woken:
+                    settle_threads.append(dict(thread, rootId="root-b", channelId="channel-0", channelName="buzz-ui", rootSnippet="Archived search thread", lastId="post-3", count=4, status="needs_you"))
+                needs_count = sum(1 for item in settle_threads if item["status"] == "needs_you")
+                data = dict(revision=1, generatedAt=now, needsYou=needs_count,
+                            counts=dict(decisions=needs_count, done=0, unclassified=0, waiting=0, seedsDue=0),
+                            threads=settle_threads, channels=channels)
+            else:
+                data = dict(revision=1, generatedAt=now, needsYou=1,
+                            counts=dict(decisions=1, done=0, unclassified=0, waiting=0, seedsDue=0),
+                            threads=(cell_threads if cell_text_fixture else (recent_threads if recent_fixture else [thread])), channels=channels)
             if tools_fixture:
                 data["threads"].append(quick_thread)
         elif self.path == "/api/usage" and not os.getenv("HIVE_FIXTURE_NO_TELEMETRY"):

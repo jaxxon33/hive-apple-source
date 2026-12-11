@@ -62,6 +62,9 @@ final class TelemetryTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["gpu-usage"].firstMatch.exists)
         XCTAssertEqual(grid.buttons.count, 30)
         app.buttons["Next"].tap()
+        let card = app.buttons["deck-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
         XCTAssertTrue(app.staticTexts["Codex"].waitForExistence(timeout: 10))
     }
 }

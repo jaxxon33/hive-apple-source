@@ -8,6 +8,9 @@ final class BubbleHeaderTests: XCTestCase {
         let next = app.buttons["Next"].firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 20))
         next.tap()
+        let card = app.buttons["deck-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
         let header = app.descendants(matching: .any)["thread-header"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 20))
         XCTAssertTrue(header.label.contains("Agent bubble colours"), header.label)
@@ -32,6 +35,9 @@ final class BubbleHeaderTests: XCTestCase {
         let next = app.buttons["Next"].firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 20))
         next.tap()
+        let card = app.buttons["deck-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
         let copy = app.buttons["copy-message-chat-1"]
         XCTAssertTrue(copy.waitForExistence(timeout: 20))
         XCTAssertEqual(copy.label, "Copy message")

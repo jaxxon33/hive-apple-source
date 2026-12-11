@@ -26,4 +26,63 @@ final class NextThreadTests: XCTestCase {
         XCTAssertEqual(NextThread.pick(threads, after: nil)?.rootId, "b1")
         XCTAssertNil(NextThread.pick([], after: nil))
     }
+
+    func testDeckOrderSkipAndEndCounts() {
+        let done = thread("done", in: "A", kind: "done")
+        let plain = thread("plain", in: "A", kind: nil)
+        let flight = thread("flight", in: "A", kind: nil, status: .inFlight)
+        let other = thread("other", in: "B")
+        let ask = thread("ask", in: "A")
+        let threads = [done, plain, flight, other, ask]
+        let home = DeckQueue.build(threads, scope: .home)
+        XCTAssertEqual(home.rootIds, ["other", "ask", "plain", "done"])
+        XCTAssertEqual(DeckQueue.build(threads, scope: .project("A")).rootIds, ["ask", "plain", "done"])
+        XCTAssertEqual(DeckQueue.build(threads, scope: .project("B")).rootIds, ["other"])
+        XCTAssertEqual(home.rootIds.first, NextThread.pick(threads, after: nil)?.rootId)
+
+        var queue = home
+        var seen: [String] = []
+        for _ in 0..<8 {
+            guard case .card(let id) = queue.place(in: threads, scope: .home) else { break }
+            seen.append(id)
+            queue = queue.dropping(id, in: threads, scope: .home)
+        }
+        XCTAssertEqual(seen, ["other", "ask", "plain", "done"])
+        XCTAssertEqual(queue.place(in: threads, scope: .home), .end(.pending(4)))
+        XCTAssertEqual(DeckEnd.pending(4).label, "End of review, 4 left pending")
+        XCTAssertEqual(NextThread.pick(threads, after: done)?.rootId, "ask")
+    }
+
+    func testDeckSkipsACardThatLeftWithoutSkippingTheNext() {
+        let ask = thread("ask", in: "A")
+        let plain = thread("plain", in: "A", kind: nil)
+        let done = thread("done", in: "A", kind: "done")
+        let built = [ask, plain, done]
+        let live = [ask, thread("plain", in: "A", kind: nil, status: .settled), done]
+        var queue = DeckQueue.build(built, scope: .home)
+        XCTAssertEqual(queue.place(in: live, scope: .home), .card("ask"))
+        queue = queue.dropping("ask", in: live, scope: .home)
+        XCTAssertEqual(queue.place(in: live, scope: .home), .card("done"))
+    }
+
+    func testDeckSnoozeDoesNotDropTheFollowingCard() {
+        let ask = thread("ask", in: "A")
+        let plain = thread("plain", in: "A", kind: nil)
+        let live = [thread("ask", in: "A", status: .snoozed), plain]
+        let queue = DeckQueue.build([ask, plain], scope: .home).dropping("ask", in: live, scope: .home)
+        XCTAssertEqual(queue.place(in: live, scope: .home), .card("plain"))
+    }
+
+    func testDeckEndIsAllClearOnlyForThatScope() {
+        let ask = thread("ask", in: "A")
+        let other = thread("other", in: "B")
+        let done = thread("done", in: "A", kind: "done")
+        let threads = [done, other, ask]
+        let snoozedA = [thread("done", in: "A", kind: "done", status: .snoozed), other, thread("ask", in: "A", status: .snoozed)]
+        let project = DeckQueue.build(threads, scope: .project("A")).resolved(in: snoozedA, scope: .project("A"))
+        XCTAssertEqual(project.place(in: snoozedA, scope: .project("A")), .end(.allClear))
+        XCTAssertEqual(DeckEnd.allClear.label, "All clear")
+        XCTAssertEqual(DeckQueue.build(threads, scope: .home).place(in: snoozedA, scope: .home), .card("other"))
+    }
 }
+
