@@ -76,6 +76,7 @@ struct RootView: View {
         .environment(\.hiveGrid, HiveGridMetrics(width: geometry.size.width))
         #if os(iOS) && HIVE2
         .modifier(PushNavigation(path: $path))
+        .modifier(NewThreadLinkNavigation())
         #endif
       }
     }

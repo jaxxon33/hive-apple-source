@@ -117,7 +117,18 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         center.setNotificationCategories([
             UNNotificationCategory(identifier: PushAction.category, actions: [settle, snooze], intentIdentifiers: [], options: []),
         ])
+        if let url = launchOptions?[.url] as? URL {
+            Task { @MainActor in NewThreadLinkInbox.shared.accept(url) }
+        }
         return true
+    }
+
+    /// Cold launch sometimes delivers a custom-scheme URL here. Returning false
+    /// leaves `onOpenURL` to deliver it as well; the inbox keeps one request.
+    func application(_ application: UIApplication, open url: URL,
+                     options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        Task { @MainActor in NewThreadLinkInbox.shared.accept(url) }
+        return false
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {

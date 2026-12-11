@@ -49,3 +49,7 @@ Apple development happens here. Xcode Cloud archives the `Hive2Pad` scheme
 from `main` for Internal TestFlight. See [XCODE_CLOUD.md](XCODE_CLOUD.md) for
 the maintainer workflow. The [Linux client](https://github.com/jaxxon33/hive-linux-oss)
 uses the same Hive server.
+
+## Open a new thread from another app
+
+Hive 2 on iPhone and iPad opens a new thread from `hive2://new-thread?channel=general&agent=Ada` (the handle is percent-encoded). The agent is tagged when that handle matches one member of the project. See [docs/NEW_THREAD.md](docs/NEW_THREAD.md).
