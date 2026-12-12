@@ -49,11 +49,11 @@ Enter the agent name, day-to-day instructions, provider connection and model. Re
 
 Create or choose a project and Add to chosen project. Hive adds the agent as a bot. Open that project, select the agent as a recipient and send a message. A running process is not proof of a reply: check that its actual response appears.
 
-Stop interrupts work in every project and remains stopped after a server restart. Start resumes the worker. Agent editing, deletion and provider replacement are not offered by these preview controls.
+Stop interrupts work in every project and remains stopped after a server restart. Start resumes the worker. Agent editing, deletion and provider replacement are not offered by these controls.
 
 4b. Use your own Claude, ChatGPT, Google or Grok plan
 
-Instead of an API key, an agent can run the vendor's own coding app on your own subscription: Claude Code (Claude plan), Codex (ChatGPT plan), the Antigravity CLI (Google AI plan) or the Grok Build CLI (Grok plan). In the agent settings, under Use your own subscription, add the plan, then sign in once in this server's terminal (not in a chat): sudo ./hive login claude (or chatgpt, antigravity, grok). The vendor's app shows a link; open it on any device and sign in with your own account, then select Check sign-in in Hive to list the models your plan offers and create the agent with that connection. The sign-in stays on this server and Hive never reads, copies or sends it; sudo ./hive logins lists signed-in plans and sudo ./hive logout <plan> removes one (its agents restart signed out, and files they kept in their container are lost). These agents answer only you, the owner, and count against your plan's limits. 
+Instead of an API key, an agent can run the vendor's own coding app on your own subscription: Claude Code (Claude plan), Codex (ChatGPT plan), the Antigravity CLI (Google AI plan) or the Grok Build CLI (Grok plan). In the agent settings, under Use your own subscription, add the plan, then sign in once in this server's terminal (not in a chat): sudo ./hive login claude (or chatgpt, antigravity, grok). The vendor's app shows a link; open it on any device and sign in with your own account, then select Check sign-in in Hive to list the models your plan offers and create the agent with that connection. The sign-in stays on this server and Hive never reads, copies or sends it; sudo ./hive logins lists signed-in plans and sudo ./hive logout <plan> removes one (its agents restart signed out, and files they kept in their container are lost). These agents answer only you, the owner, and count against your plan's limits.
 
 5. Switch servers and protect recovery
 

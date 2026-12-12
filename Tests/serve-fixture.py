@@ -53,6 +53,7 @@ archived_woken = False
 deck_extra = False
 snoozed_ids = set()
 fail_next_snooze = False
+delay_unanchored = False
 triage_writes = []
 working_fixture = bool(os.getenv("HIVE_FIXTURE_WORKING"))
 working = True
@@ -152,7 +153,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"{}")
 
     def do_GET(self):
-        global settled, working, archived_woken, snoozed, deck_extra, fail_next_snooze
+        global settled, working, archived_woken, snoozed, deck_extra, fail_next_snooze, delay_unanchored
         if tools_fixture and self.path == "/api/setup/status":
             data = dict(mode="normal", claimed=True, ownerSource="config", installPubkey=None,
                         owner="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
@@ -190,13 +191,19 @@ class Handler(BaseHTTPRequestHandler):
             import time
             time.sleep(1)
         elif self.path.startswith("/api/search"):
-            # Server order is newest first; the app shows one row per thread.
-            def hit(event, root, channel, minutes):
+            q = (parse_qs(urlparse(self.path).query).get("q") or [""])[0]
+            if q == "failquery":
+                self.send_error(500, "Search backend failed")
+                return
+            def hit(event, root, channel, minutes, snippet=None):
                 at = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
                 return dict(eventId=event, rootId=root, channelId=channel, channelName=channel,
-                            label="Paul", createdAt=at, snippet="quota " + event)
-            data = dict(items=[hit("search-new", "root-b", "buzz-ui", 5), hit("search-mid", "root-a", "general", 60),
-                               hit("search-old-same-thread", "root-b", "buzz-ui", 120), hit("search-old", "root-c", "general", 600)])
+                            label="Fixture", createdAt=at, snippet=snippet or ("quota " + event))
+            if q == "anchored":
+                data = dict(items=[hit("old-10", "root", "channel-00", 300, "…anchored hit in old window…")])
+            else:
+                data = dict(items=[hit("search-new", "root-b", "buzz-ui", 5), hit("search-mid", "root-a", "general", 60),
+                                   hit("search-old-same-thread", "root-b", "buzz-ui", 120), hit("search-old", "root-c", "general", 600)])
         elif self.path == "/api/working-agents":
             moment = datetime.now(timezone.utc)
             data = dict(generatedAt=moment.isoformat(), entries=[dict(channelId="channel-0", rootId="root", pubkey="0" * 64, expiresAt=(moment + timedelta(hours=1)).isoformat())] if working_fixture and working else [])
@@ -211,13 +218,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(image)))
             self.end_headers(); self.wfile.write(image); return
-        elif self.path == "/test/reset" and settle_fixture:
+        elif self.path.startswith("/test/reset") and settle_fixture:
+            query = parse_qs(urlparse(self.path).query)
             settled = False
             snoozed = False
             archived_woken = False
             deck_extra = False
             snoozed_ids.clear()
             fail_next_snooze = False
+            delay_unanchored = query.get("delay") == ["1"]
             triage_writes.clear()
             data = {}
         elif self.path.startswith("/test/deck-setup") and settle_fixture:
@@ -247,9 +256,21 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path.startswith("/api/auth/device"):
             data = dict(paired=True, scope="triage") if settle_fixture else dict(paired=False)
         elif self.path.startswith("/api/triage/thread"):
-            data = dict(ownerPubkey=chat_owner, events=chat_events, total=len(chat_events), truncated=False) if chat_fixture else \
-                dict(events=settle_events, total=4, truncated=False) if settle_fixture else dict(events=[dict(id="long-post", label="Codex", createdAt=now,
-                                     content=content, mentionsOwner=True, images=[image_url] if image_fixture else [])], total=1, truncated=False)
+            tquery = parse_qs(urlparse(self.path).query)
+            focus = (tquery.get("focus") or [None])[0]
+            if settle_fixture and focus == "old-10":
+                old_events = [dict(id=f"old-{i}", label="Codex", createdAt=now,
+                                   content=f"Old {i}\n\n" + content, mentionsOwner=False) for i in range(12)]
+                data = dict(events=old_events, total=501, truncated=True, anchored=True)
+            elif settle_fixture:
+                if delay_unanchored:
+                    import time
+                    time.sleep(0.6)
+                data = dict(events=settle_events, total=4, truncated=False, anchored=False)
+            else:
+                data = dict(ownerPubkey=chat_owner, events=chat_events, total=len(chat_events), truncated=False) if chat_fixture else \
+                    dict(events=[dict(id="long-post", label="Codex", createdAt=now,
+                                      content=content, mentionsOwner=True, images=[image_url] if image_fixture else [])], total=1, truncated=False)
             if tools_fixture and parse_qs(urlparse(self.path).query).get("root") == [quick_root]:
                 data = dict(ownerPubkey=quick_owner, events=quick_events, total=len(quick_events), truncated=False)
         elif self.path.startswith("/api/triage"):

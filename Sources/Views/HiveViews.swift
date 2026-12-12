@@ -582,6 +582,8 @@ struct ThreadView: View {
     // newerBelow) until the reader has actually seen the newest message.
     @State private var jumpedToLatest = false
     @State private var pendingJumpToLatest = false
+    @State private var loadNonce = 0
+    @State private var jumpReloadToken = 0
     private var activeFocus: String? { jumpedToLatest ? nil : (liveFocus ?? focusEventId) }
 
     /// iPhone, and iPad in narrow split view: messages fill the screen and
@@ -606,7 +608,17 @@ struct ThreadView: View {
                     .padding(PlatformLayout.padding)
             }
         }
-        .task(id: "\(rootId)|\(activeFocus ?? "")|\(AppIdentity.showsTelemetry ? (thread?.lastId ?? "") : "")|\(store.client.baseURL.absoluteString)") {
+        .onChange(of: rootId) { _, _ in
+            jumpedToLatest = false
+            pendingJumpToLatest = false
+            liveFocus = nil
+        }
+        .onChange(of: focusEventId) { _, _ in
+            jumpedToLatest = false
+            pendingJumpToLatest = false
+            liveFocus = nil
+        }
+        .task(id: "\(rootId)|\(activeFocus ?? "")|\(jumpReloadToken)|\(AppIdentity.showsTelemetry ? (thread?.lastId ?? "") : "")|\(store.client.baseURL.absoluteString)") {
             let loadKey = "\(rootId)|\(activeFocus ?? "")|\(store.client.baseURL.absoluteString)"
             if loadedRoot != loadKey {
                 read = nil
@@ -618,10 +630,14 @@ struct ThreadView: View {
                 let latest = try await store.client.thread(rootId, focus: activeFocus)
                 try Task.checkCancellation()
                 read = latest
+                loadNonce &+= 1
             } catch is CancellationError {
                 // A newer thread version has already started its own read.
             } catch {
-                if !Task.isCancelled { loadError = error.localizedDescription }
+                if !Task.isCancelled {
+                    pendingJumpToLatest = false
+                    loadError = error.localizedDescription
+                }
             }
         }
         .confirmationDialog("Snooze until…", isPresented: $showSnooze) {
@@ -831,8 +847,8 @@ struct ThreadView: View {
     /// parked on a search hit, or scrolled up with messages below the furthest
     /// reached. Reaching the newest still gates Settle, so it never skips reading.
     private var showJumpToLatest: Bool {
-        guard thread != nil, read != nil, loadError == nil else { return false }
-        return ThreadReadingProgress.offersJumpToLatest(newerBelow: newerBelow, focused: activeFocus != nil)
+        guard thread != nil, read != nil, loadError == nil, !pendingJumpToLatest else { return false }
+        return ThreadReadingProgress.offersJumpToLatest(newerBelow: newerBelow, focused: activeFocus != nil || read?.anchored == true)
     }
 
     private func jumpToLatest(_ proxy: ScrollViewProxy) {
@@ -845,10 +861,12 @@ struct ThreadView: View {
             return
         }
         // Parked on a search hit: drop the focus so the un-anchored newest page
-        // reloads, and scroll once that non-empty page arrives (onChange(of: ids)).
+        // reloads, and scroll once that non-empty page arrives (onChange(of: loadNonce)).
+        let wasFocused = activeFocus != nil
+        pendingJumpToLatest = true
         liveFocus = nil
         jumpedToLatest = true
-        pendingJumpToLatest = true
+        if !wasFocused { jumpReloadToken &+= 1 }
     }
 
     private var messages: some View {
@@ -945,11 +963,12 @@ struct ThreadView: View {
                     saveLastRead()
                 }
             }
-            .onChange(of: read?.events.map(\.id) ?? []) { _, ids in
+            .onChange(of: loadNonce) { _, _ in
+                let ids = read?.events.map(\.id) ?? []
                 if pendingJumpToLatest {
-                    // Don't consume on the empty transition while the un-anchored
-                    // page is still loading; wait for the real non-empty page.
-                    guard !ids.isEmpty else { return }
+                    // Don't consume on an empty or anchored page; wait for the
+                    // real non-empty newest page.
+                    guard !ids.isEmpty, activeFocus == nil, read?.anchored != true else { return }
                     pendingJumpToLatest = false
                     openedRoot = loadedRoot
                     if let last = items.last { proxy.scrollTo(last.id, anchor: .bottom) }
@@ -979,8 +998,9 @@ struct ThreadView: View {
     private func saveLastRead() {
         // Messages seen before the opening scroll would otherwise count as read.
         guard openedRoot == loadedRoot, let ids = read?.events.map(\.id), let furthest = readingProgress.furthest(in: ids) else { return }
-        // A search hit parks the viewport on an old region; do not let it move the place.
-        guard activeFocus == nil else { return }
+        // A search hit (focused, server-anchored, or mid-jump reload) parks the viewport
+        // on an old region; do not let it move the saved place.
+        guard activeFocus == nil, read?.anchored != true, !pendingJumpToLatest else { return }
         guard ThreadOpenPosition.shouldSaveLastRead(saved: ThreadOpenPosition.lastRead(rootId: rootId), furthest: furthest, on: ids) else { return }
         ThreadOpenPosition.saveLastRead(furthest, rootId: rootId)
     }
