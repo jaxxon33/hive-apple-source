@@ -121,7 +121,18 @@ struct ProjectCanvasView: View {
             #else
             pubkey = config.ownerPubkey
             #endif
-            let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+            var trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if decision == .approved, let proposal = RoutineProposal.parse(card.latest.content) {
+                // The routine first, on this same connection: the Approved reply goes
+                // out only once it exists, and carries its id as the receipt.
+                #if os(tvOS)
+                throw PublishFailure.refused("Create routines on iPhone, iPad or Mac.")
+                #else
+                let id = try await RoutineProposalPublisher.create(proposal, requestId: card.latest.id, author: agent,
+                                                                   channelId: channelId, store: store, client: client)
+                trimmed = RoutineProposal.receiptNote(routineId: id)
+                #endif
+            }
             let content = ApprovalCards.reply(agent: card.agent, decision: decision, action: asked,
                 note: (trimmed?.isEmpty == false) ? trimmed : nil)
             let tags = ApprovalCards.replyTags(channelId: channelId, agent: agent,

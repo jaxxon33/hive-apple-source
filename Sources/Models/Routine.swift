@@ -7,6 +7,13 @@ import Foundation
 /// publishing owner-signed events straight to the relay.
 struct RoutinesResponse: Decodable { let routines: [Routine] }
 
+/// `GET /api/routines/{id}`: one routine id looked up exactly.
+/// `none` never signed, `live`, `deleted` (signed once, gone) or `taken` (another key).
+struct RoutineLookup: Decodable, Equatable {
+    let id: String
+    let state: String
+}
+
 struct Routine: Decodable, Identifiable, Equatable {
     struct Run: Decodable, Equatable {
         let status: String

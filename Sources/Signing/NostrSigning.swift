@@ -100,11 +100,11 @@ actor AuthorizedSigner {
         key = loaded
         return loaded
     }
-    func sign(kind: Int, tags: [[String]], content: String) throws -> SignedNostrEvent {
+    func sign(kind: Int, tags: [[String]], content: String, at date: Date = Date()) throws -> SignedNostrEvent {
         #if os(tvOS)
         guard kind == 9 || kind == 0 || kind == 7 else { throw SigningError.wrongIdentity }
         #endif
-        return try SignedNostrEvent.sign(key: authorizedKey(), kind: kind, tags: tags, content: content)
+        return try SignedNostrEvent.sign(key: authorizedKey(), kind: kind, tags: tags, content: content, at: date)
     }
     func request(event: SignedNostrEvent, endpoint: String) throws -> URLRequest {
         guard event.pubkey == owner else { throw SigningError.wrongIdentity }

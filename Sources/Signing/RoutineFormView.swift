@@ -4,11 +4,14 @@ import SwiftUI
 /// Publishes routine changes as owner-signed relay events. hive-api only lists.
 @MainActor
 enum RoutinePublisher {
-    static func publish(store: HiveStore, reason: String,
+    /// Pass `client` to bind the write to one server connection (routines from
+    /// chat: the routine and its Approved reply must land on the same server).
+    static func publish(store: HiveStore, client: HiveClient? = nil, reason: String,
                         build: (ChatConfig) throws -> (kind: Int, tags: [[String]], content: String)) async throws {
-        let config = try await store.client.chatConfig()
+        let client = client ?? store.client
+        let config = try await client.chatConfig()
         let parts = try build(config)
-        let signer = AuthorizedSigner(owner: config.ownerPubkey, reason: reason, server: store.client.baseURL)
+        let signer = AuthorizedSigner(owner: config.ownerPubkey, reason: reason, server: client.baseURL)
         do {
             let event = try await signer.sign(kind: parts.kind, tags: parts.tags, content: parts.content)
             let request = try await signer.request(event: event, endpoint: config.nip98EventsUrl)
@@ -40,6 +43,56 @@ enum RoutinePublisher {
             guard routine.ownerPubkey == config.ownerPubkey else { throw SigningError.wrongIdentity }
             return (5, RoutineEvents.deletionTags(owner: config.ownerPubkey, id: routine.id), "")
         }
+    }
+}
+
+/// Routines from chat (2026-11-23): signs an agent's proposed routine with the
+/// owner key, the same definition the Jobs form makes. The id comes from the
+/// request event; an exact server lookup makes the write happen at most once,
+/// so a retry or a second device never overwrites a later edit, pause or
+/// delete. Every read and the write use the one `client` the tap started with.
+/// Returns the routine id for the reply's receipt.
+@MainActor
+enum RoutineProposalPublisher {
+    static func create(_ proposal: RoutineProposal, requestId: String, author: String,
+                       channelId: String, store: HiveStore, client: HiveClient) async throws -> String {
+        let config = try await client.chatConfig()
+        if let problem = proposal.problem(author: author, ownerPubkey: config.ownerPubkey) {
+            throw PublishFailure.refused(problem)
+        }
+        guard !channelId.isEmpty, let id = RoutineProposal.routineId(requestId: requestId) else {
+            throw PublishFailure.unexpectedResponse
+        }
+        // Agents only, in this project: a person's reply must never mark a run Answered.
+        let members = try await client.members(channelId)
+        guard let member = members.first(where: { $0.pubkey.lowercased() == proposal.agentPubkey }), member.label != nil else {
+            throw PublishFailure.refused("This agent isn't in this project.")
+        }
+        let directory = Set(((try? await client.agents()) ?? []).map { $0.pubkey.lowercased() })
+        guard member.role == "bot" || directory.contains(proposal.agentPubkey) else {
+            throw PublishFailure.refused("Only an agent can propose a routine.")
+        }
+        // Live (another device, or a retry after the reply failed) is kept as it is now.
+        let signer = AuthorizedSigner(owner: config.ownerPubkey, reason: "Create a routine", server: client.baseURL)
+        do {
+            _ = try await RoutineProposal.createOnce(
+                now: { Date() },
+                lookup: { try await client.routineLookup(id)?.state },
+                sign: { date in
+                    try await signer.sign(kind: RoutineEvents.kind,
+                                          tags: RoutineEvents.definitionTags(id: id, channelId: channelId, revision: nil),
+                                          content: proposal.yaml(agentName: member.title), at: date)
+                },
+                submit: { event in
+                    let request = try await signer.request(event: event, endpoint: config.nip98EventsUrl)
+                    try await RelayPublisher(config: config).submit(request, event: event)
+                })
+            await signer.release()
+        } catch {
+            await signer.release()
+            throw error
+        }
+        return id
     }
 }
 
