@@ -559,6 +559,8 @@ struct ThreadView: View {
     #if !os(tvOS)
     @StateObject private var quickReplies = ThreadQuickReplies()
     @State private var quickReplyBots = Set<String>()
+    /// Picks per message, one list per question, until Send (or a single tap).
+    @State private var quickPicks: [String: [[String]]] = [:]
     #endif
     #endif
     @State private var read: ThreadRead?
@@ -688,7 +690,7 @@ struct ThreadView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if let pending = quickReplies.pending {
                 HStack {
-                    Text("Sending \(pending.reply.rawValue) to \(pending.event.label)…")
+                    Text("Sending \(pending.summary) to \(pending.event.label)…")
                     Spacer(minLength: 8)
                     Button("Undo") { quickReplies.undo() }
                         .accessibilityIdentifier("quick-reply-undo")
@@ -734,24 +736,80 @@ struct ThreadView: View {
         quickReplies.delivered.contains(event.id) || QuickReply.answered(event, in: read?.events ?? [], owner: owner)
     }
 
-    private func savedQuickReply(_ event: ThreadEvent, owner: String) -> QuickReply? {
+    private func savedQuickReply(_ event: ThreadEvent, owner: String) -> String? {
         guard let channelId = quickReplyChannel else { return nil }
         return quickReplies.savedChoice(event: event, owner: owner, channelId: channelId, rootId: rootId, client: store.client)
     }
 
-    private func choose(_ reply: QuickReply, for event: ThreadEvent, owner: String) {
-        guard let channelId = quickReplyChannel, !quickReplyAnswered(event, owner: owner) else { return }
-        quickReplies.schedule(.init(event: event, reply: reply, owner: owner,
+    private func sendChoices(_ event: ThreadEvent, questions: [ChoiceQuestion], picks: [[String]], owner: String) {
+        guard let channelId = quickReplyChannel, !quickReplyAnswered(event, owner: owner),
+              QuickReply.complete(questions, picks: picks) else { return }
+        send(text: QuickReply.message(to: event.label, questions: questions, picks: picks),
+             summary: QuickReply.summary(questions, picks: picks), for: event, owner: owner, channelId: channelId)
+    }
+
+    private func send(text: String, summary: String, for event: ThreadEvent, owner: String, channelId: String) {
+        quickReplies.schedule(.init(event: event, text: text, summary: summary, owner: owner,
             channelId: channelId, rootId: rootId, server: store.baseURLString), store: store)
+    }
+
+    private func picks(_ event: ThreadEvent, _ questions: [ChoiceQuestion]) -> [[String]] {
+        let saved = quickPicks[event.id] ?? []
+        return questions.indices.map { saved.indices.contains($0) ? saved[$0] : [] }
+    }
+
+    private func pick(_ option: String, question index: Int, of questions: [ChoiceQuestion], for event: ThreadEvent, owner: String) {
+        if QuickReply.answersOnTap(questions) {
+            return sendChoices(event, questions: questions, picks: [[option]], owner: owner)
+        }
+        var current = picks(event, questions)
+        current[index] = QuickReply.toggle(questions[index], picked: current[index], option: option)
+        quickPicks[event.id] = current
     }
 
     @ViewBuilder
     private func quickReplyButtons(_ event: ThreadEvent, owner: String) -> some View {
-        ForEach(QuickReply.allCases, id: \.self) { reply in
-            Button(reply.rawValue) { choose(reply, for: event, owner: owner) }
-                .accessibilityLabel("\(reply.rawValue) to \(event.label)")
-                .accessibilityIdentifier("quick-reply-\(reply.rawValue.lowercased())-\(event.id)")
-                .disabled(quickReplyAnswered(event, owner: owner) || quickReplies.pending != nil || quickReplies.sending)
+        let questions = QuickReply.questions(event.content)
+        let chosen = picks(event, questions)
+        let busy = quickReplyAnswered(event, owner: owner) || quickReplies.pending != nil || quickReplies.sending
+        let onTap = QuickReply.answersOnTap(questions)
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(questions.enumerated()), id: \.offset) { index, question in
+                let heading = [questions.count > 1 ? question.prompt : nil, question.multiple ? "All that apply" : nil]
+                    .compactMap { $0 }.joined(separator: " · ")
+                if !heading.isEmpty {
+                    Text(heading).hiveFont(.caption).foregroundStyle(.secondary)
+                }
+                WrapLayout(spacing: 8) {
+                    ForEach(question.options, id: \.self) { option in
+                        let selected = chosen[index].contains(option)
+                        let id = questions.count == 1 ? "\(option.lowercased())-\(event.id)" : "\(index)-\(option.lowercased())-\(event.id)"
+                        Button {
+                            pick(option, question: index, of: questions, for: event, owner: owner)
+                        } label: {
+                            HStack(spacing: 6) {
+                                if !onTap {
+                                    Image(systemName: question.multiple ? (selected ? "checkmark.square.fill" : "square")
+                                        : (selected ? "largecircle.fill.circle" : "circle"))
+                                }
+                                Text(option)
+                            }
+                        }
+                        .tint(onTap || selected ? Color.accentColor : Color.secondary)
+                        .accessibilityLabel(onTap ? "\(option) to \(event.label)" : option)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("quick-reply-\(id)")
+                        .disabled(busy)
+                    }
+                }
+            }
+            if !onTap {
+                Button("Send") { sendChoices(event, questions: questions, picks: chosen, owner: owner) }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel("Send answers to \(event.label)")
+                    .accessibilityIdentifier("quick-reply-send-\(event.id)")
+                    .disabled(busy || !QuickReply.complete(questions, picks: chosen))
+            }
         }
     }
     #endif
@@ -991,15 +1049,17 @@ struct ThreadView: View {
                         .accessibilityIdentifier("quick-reply-answered-\(event.id)")
                 } else if let failure = quickReplies.failed[event.id] {
                     Text(failure.message).hiveFont(.caption).foregroundStyle(.red)
-                    Button("Retry \(failure.selection.reply.rawValue)") {
+                    Button("Retry \(failure.selection.summary)") {
                         quickReplies.schedule(failure.selection, store: store)
                     }
                     .disabled(quickReplies.pending != nil || quickReplies.sending)
-                } else if let saved = savedQuickReply(event, owner: owner) {
-                    Button("Retry \(saved.rawValue)") { choose(saved, for: event, owner: owner) }
-                        .disabled(quickReplies.pending != nil || quickReplies.sending)
+                } else if let saved = savedQuickReply(event, owner: owner), let channelId = quickReplyChannel {
+                    Button("Retry sending your answer") {
+                        send(text: saved, summary: "your answer", for: event, owner: owner, channelId: channelId)
+                    }
+                    .disabled(quickReplies.pending != nil || quickReplies.sending)
                 } else {
-                    HStack(spacing: 12) { quickReplyButtons(event, owner: owner) }
+                    quickReplyButtons(event, owner: owner)
                         .buttonStyle(.bordered)
                 }
             }

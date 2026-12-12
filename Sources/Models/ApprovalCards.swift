@@ -95,32 +95,128 @@ enum ApprovalCards {
     }
 }
 
-enum QuickReply: String, CaseIterable {
-    case yes = "Yes"
-    case no = "No"
+/// Multiple-choice questions. An agent message ending with
+/// `Status: question` or `Status: review` offers options for every `Choices:`
+/// line: `Choices: A / B` is pick one, `Choices (all that apply): A / B` is pick
+/// any. The question is the nearest non-empty line above. Several questions may
+/// share one message. `Choices: Yes / No` keeps working as before. Mirrors
+/// hive-linux src/lib/quick-replies.ts.
+struct ChoiceQuestion: Equatable {
+    let prompt: String?
+    let options: [String]
+    let multiple: Bool
+}
 
-    static func offered(for content: String) -> Bool {
-        let lines = content.replacingOccurrences(of: "\r\n", with: "\n")
-            .trimmingCharacters(in: .newlines).components(separatedBy: .newlines)
-        return lines.count >= 2
-            && lines[lines.count - 2] == "Choices: Yes / No"
-            && ["Status: question", "Status: review"].contains(lines[lines.count - 1])
-            && ApprovalCards.action(content) == nil
+enum QuickReply {
+    private static let choicesLine = try! NSRegularExpression(
+        pattern: #"^[*_]*choices[*_]*(?:\s*\((all that apply)\))?\s*[*_]*:[*_]*\s*(.+)$"#,
+        options: [.caseInsensitive])
+    private static let maxQuestions = 10
+    private static let maxOptions = 12
+
+    private static func choices(_ line: String) -> (multiple: Bool, body: String)? {
+        let text = line.trimmingCharacters(in: .whitespaces)
+        let range = NSRange(text.startIndex..., in: text)
+        guard let match = choicesLine.firstMatch(in: text, range: range),
+              let body = Range(match.range(at: 2), in: text) else { return nil }
+        return (match.range(at: 1).location != NSNotFound, String(text[body]))
     }
 
-    func message(to author: String) -> String {
-        "@\(author) \(rawValue)"
+    private static func cleanPrompt(_ line: String) -> String? {
+        var text = line.trimmingCharacters(in: .whitespaces)
+        for pattern in [#"^#{1,6}\s+"#, #"^(?:[-*+]|\d{1,2}[.)])\s+"#] {
+            if let range = text.range(of: pattern, options: .regularExpression) { text.removeSubrange(range) }
+        }
+        text = text.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? nil : String(text.prefix(200))
     }
 
+    /// The choice questions an explicit ask offers, in order; empty when none.
+    static func questions(_ content: String) -> [ChoiceQuestion] {
+        var normalized = content.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        while normalized.hasSuffix("\n") { normalized.removeLast() }
+        let lines = normalized.components(separatedBy: "\n").map { line in
+            String(line.reversed().drop(while: { $0 == " " || $0 == "\t" }).reversed())
+        }
+        guard lines.count >= 2, ["Status: question", "Status: review"].contains(lines[lines.count - 1]),
+              ApprovalCards.action(content) == nil else { return [] }
+        var questions: [ChoiceQuestion] = []
+        for index in 0..<(lines.count - 1) {
+            guard let line = choices(lines[index]) else { continue }
+            var options: [String] = []
+            for raw in line.body.components(separatedBy: " / ") {
+                let option = raw.trimmingCharacters(in: .whitespaces)
+                if !option.isEmpty, !options.contains(where: { $0.lowercased() == option.lowercased() }) {
+                    options.append(option)
+                }
+            }
+            guard (2...maxOptions).contains(options.count) else { return [] }
+            var prompt: String?
+            for above in stride(from: index - 1, through: 0, by: -1) {
+                if lines[above].trimmingCharacters(in: .whitespaces).isEmpty { continue }
+                if choices(lines[above]) == nil { prompt = cleanPrompt(lines[above]) }
+                break
+            }
+            questions.append(ChoiceQuestion(prompt: prompt, options: options, multiple: line.multiple))
+        }
+        return questions.count <= maxQuestions ? questions : []
+    }
+
+    static func offered(for content: String) -> Bool { !questions(content).isEmpty }
+
+    /// One tap answers the message: a single pick-one question.
+    static func answersOnTap(_ questions: [ChoiceQuestion]) -> Bool {
+        questions.count == 1 && !questions[0].multiple
+    }
+
+    /// Every pick-one question has its one answer and something was picked.
+    static func complete(_ questions: [ChoiceQuestion], picks: [[String]]) -> Bool {
+        !questions.isEmpty && picks.contains { !$0.isEmpty }
+            && questions.indices.allSatisfy { questions[$0].multiple || (picks.indices.contains($0) && picks[$0].count == 1) }
+    }
+
+    private static func answer(_ question: ChoiceQuestion, _ picked: [String]?) -> String {
+        let chosen = question.options.filter { picked?.contains($0) == true }
+        return chosen.isEmpty ? "None" : chosen.joined(separator: ", ")
+    }
+
+    /// A short summary for the Sending… toast and the Retry button.
+    static func summary(_ questions: [ChoiceQuestion], picks: [[String]]) -> String {
+        questions.count == 1 ? answer(questions[0], picks.first) : "your answers"
+    }
+
+    /// `@Agent Yes`, `@Agent iPhone, Mac`, or for several questions one numbered
+    /// line each: `1. Which platforms? → iPhone, Mac`.
+    static func message(to author: String, questions: [ChoiceQuestion], picks: [[String]]) -> String {
+        if questions.count == 1 { return "@\(author) \(answer(questions[0], picks.first))" }
+        let lines = questions.enumerated().map { index, question in
+            "\(index + 1). \(question.prompt ?? "Question \(index + 1)") → \(answer(question, picks.indices.contains(index) ? picks[index] : nil))"
+        }
+        return "@\(author)\n" + lines.joined(separator: "\n")
+    }
+
+    /// Flip one option: pick-one replaces, all-that-apply toggles.
+    static func toggle(_ question: ChoiceQuestion, picked: [String], option: String) -> [String] {
+        if !question.multiple { return picked.contains(option) ? [] : [option] }
+        return picked.contains(option) ? picked.filter { $0 != option } : picked + [option]
+    }
+
+    /// The owner already answered: a reply to this exact message that starts with
+    /// one of its options (or `None`), or the numbered form the buttons post.
+    /// Free text such as "Which build?" leaves the options open.
     static func answered(_ question: ThreadEvent, in events: [ThreadEvent], owner: String) -> Bool {
-        let mention = "@\(question.label) "
+        let options = questions(question.content).flatMap(\.options) + ["None"]
+        let pattern = "^(?:" + options.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|") + #")(?:[\s.,!?]|$)"#
+        let mention = "@\(question.label)"
         return events.contains { event in
             guard event.pubkey == owner, event.replyTo == question.id else { return false }
             var content = event.content.trimmingCharacters(in: .whitespacesAndNewlines)
             if content.lowercased().hasPrefix(mention.lowercased()) {
-                content = String(content.dropFirst(mention.count))
+                content = String(content.dropFirst(mention.count)).trimmingCharacters(in: .whitespacesAndNewlines)
             }
-            return content.range(of: #"^(yes|no)(?:[\s.,!?]|$)"#, options: [.regularExpression, .caseInsensitive]) != nil
+            return content.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+                || content.range(of: #"^1\. .+ → "#, options: .regularExpression) != nil
         }
     }
 }

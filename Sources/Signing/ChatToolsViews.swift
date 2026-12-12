@@ -142,7 +142,10 @@ struct ProjectCanvasView: View {
 @MainActor final class ThreadQuickReplies: ObservableObject {
     struct Selection {
         let event: ThreadEvent
-        let reply: QuickReply
+        /// The exact reply text to sign, e.g. `@Agent Yes`.
+        let text: String
+        /// What the toast and Retry button show, e.g. `Yes` or `your answers`.
+        let summary: String
         let owner: String
         let channelId: String
         let rootId: String
@@ -157,12 +160,12 @@ struct ProjectCanvasView: View {
 
     static func action(for event: ThreadEvent) -> String { "quick-reply.\(event.id)" }
 
-    func savedChoice(event: ThreadEvent, owner: String, channelId: String, rootId: String, client: HiveClient) -> QuickReply? {
+    /// The signed answer saved by an earlier attempt that never reached the relay.
+    func savedChoice(event: ThreadEvent, owner: String, channelId: String, rootId: String, client: HiveClient) -> String? {
         guard let author = event.pubkey else { return nil }
         let tags = ApprovalCards.replyTags(channelId: channelId, agent: author, rootId: rootId, requestId: event.id)
-        guard let pending = ChatToolPublisher.pendingAnswer(baseURL: client.baseURL, identity: owner,
-            action: Self.action(for: event), tags: tags) else { return nil }
-        return QuickReply.allCases.first { pending.hasSuffix(" " + $0.rawValue) }
+        return ChatToolPublisher.pendingAnswer(baseURL: client.baseURL, identity: owner,
+            action: Self.action(for: event), tags: tags)
     }
 
     func schedule(_ selection: Selection, store: HiveStore) {
@@ -207,13 +210,13 @@ struct ProjectCanvasView: View {
                 let action = Self.action(for: event)
                 let previous = ChatToolPublisher.pendingAnswer(baseURL: client.baseURL, identity: selection.owner,
                     action: action, tags: tags)
-                if let previous, !previous.hasSuffix(" " + selection.reply.rawValue) {
+                if let previous, previous != selection.text {
                     throw SigningError.invalidEvent
                 }
                 do {
                     try await ChatToolPublisher.publish(baseURL: client.baseURL, config: config, signer: signer,
                         identity: selection.owner, action: action, kind: 9, tags: tags,
-                        content: previous ?? selection.reply.message(to: event.label), oneAnswer: true)
+                        content: previous ?? selection.text, oneAnswer: true)
                     await signer.release()
                 } catch { await signer.release(); throw error }
             }
