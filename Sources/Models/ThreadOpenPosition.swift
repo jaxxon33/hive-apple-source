@@ -19,6 +19,16 @@ enum ThreadOpenPosition {
         defaults.string(forKey: key(rootId))
     }
 
+    /// Paul (2026-12-12): a search hit opens an anchored page that may not contain
+    /// the saved bookmark. Positions are not comparable across pages, so the
+    /// bookmark must only move forward within a page that still shows it.
+    static func shouldSaveLastRead(saved: String?, furthest: String, on page: [String]) -> Bool {
+        guard let saved, let old = page.firstIndex(of: saved), let new = page.firstIndex(of: furthest) else {
+            return saved == nil
+        }
+        return old < new
+    }
+
     static func saveLastRead(_ eventId: String, rootId: String, defaults: UserDefaults = .standard) {
         guard defaults.string(forKey: key(rootId)) != eventId else { return }
         defaults.set(eventId, forKey: key(rootId))

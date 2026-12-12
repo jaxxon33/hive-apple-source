@@ -47,6 +47,27 @@ final class ReadingProgressTests: XCTestCase {
         XCTAssertEqual(ThreadOpenPosition.target(eventIDs: ids, lastRead: "gone", ownIDs: []), "c")
     }
 
+    func testOffersJumpToLatestWhenNewestNotInView() {
+        // Parked on an older search hit: offer it even though its window may exclude the newest.
+        XCTAssertTrue(ThreadReadingProgress.offersJumpToLatest(newerBelow: nil, focused: true))
+        // Scrolled up with messages below the furthest reached: offer it.
+        XCTAssertTrue(ThreadReadingProgress.offersJumpToLatest(newerBelow: 3, focused: false))
+        // Already at the newest, or still loading: hide it.
+        XCTAssertFalse(ThreadReadingProgress.offersJumpToLatest(newerBelow: 0, focused: false))
+        XCTAssertFalse(ThreadReadingProgress.offersJumpToLatest(newerBelow: nil, focused: false))
+    }
+
+    func testBookmarkDoesNotMoveBackAcrossSearchHitPages() {
+        // Read through d450 of d501; a search hit parks the view on an older
+        // page [e1,e2,e3] that excludes the bookmark. The place must stay at d450.
+        XCTAssertFalse(ThreadOpenPosition.shouldSaveLastRead(saved: "d450", furthest: "e3", on: ["e1", "e2", "e3"]))
+        // Within the page that still shows the bookmark, it only moves forward.
+        XCTAssertFalse(ThreadOpenPosition.shouldSaveLastRead(saved: "d450", furthest: "d450", on: ["d450", "d451"]))
+        XCTAssertTrue(ThreadOpenPosition.shouldSaveLastRead(saved: "d450", furthest: "d451", on: ["d450", "d451"]))
+        // A first-ever bookmark is always allowed.
+        XCTAssertTrue(ThreadOpenPosition.shouldSaveLastRead(saved: nil, furthest: "a", on: ["a", "b"]))
+    }
+
     func testLastReadIsKeptPerThread() {
         let defaults = UserDefaults(suiteName: "ReadingProgressTests")!
         defaults.removePersistentDomain(forName: "ReadingProgressTests")

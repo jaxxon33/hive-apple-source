@@ -102,6 +102,7 @@ struct SearchSheet: View {
         } catch {
             guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
+            results = []
             searching = false
         }
     }

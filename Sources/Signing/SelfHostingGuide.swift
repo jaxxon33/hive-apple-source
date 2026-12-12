@@ -11,9 +11,9 @@ struct SelfHostingGuideView: View {
 }
 enum SelfHostingGuide {
     static let text = #"""
-Run your own Hive server — testing preview
+Run your own Hive server
 
-This preview is for testing the app and server together. A public App Store/server release has not been published yet. Obtain the versioned server bundle supplied for this preview; keep its version with your backups.
+This build is distributed for testing before a public release. Obtain the versioned server bundle and SHA256SUMS from the hive-server releases; keep the release version with your backups.
 
 1. Prepare your server
 
@@ -51,13 +51,17 @@ Create or choose a project and Add to chosen project. Hive adds the agent as a b
 
 Stop interrupts work in every project and remains stopped after a server restart. Start resumes the worker. Agent editing, deletion and provider replacement are not offered by these preview controls.
 
+4b. Use your own Claude, ChatGPT, Google or Grok plan
+
+Instead of an API key, an agent can run the vendor's own coding app on your own subscription: Claude Code (Claude plan), Codex (ChatGPT plan), the Antigravity CLI (Google AI plan) or the Grok Build CLI (Grok plan). In the agent settings, under Use your own subscription, add the plan, then sign in once in this server's terminal (not in a chat): sudo ./hive login claude (or chatgpt, antigravity, grok). The vendor's app shows a link; open it on any device and sign in with your own account, then select Check sign-in in Hive to list the models your plan offers and create the agent with that connection. The sign-in stays on this server and Hive never reads, copies or sends it; sudo ./hive logins lists signed-in plans and sudo ./hive logout removes one. These agents answer only you, the owner, and count against your plan's limits. 
+
 5. Switch servers and protect recovery
 
 Editing the address field does not change the live connection until you save. Each connection keeps its own credentials, drafts and cached data. If an address reports a different installation or owner, Hive refuses to send its saved credentials; restore the expected server and investigate before proceeding. Changing a server's address or transferring ownership is not a supported shortcut for restoring a backup.
 
 6. Back up and maintain the server
 
-Run ./backup.sh from its server directory. It creates an encrypted backup under backups/ and asks for a passphrase of at least 12 characters. Keep the encrypted file and passphrase off that server. It includes messages, media, agent/provider keys and server settings; it excludes agent scratch workspaces.
+Run ./backup.sh from its server directory. It creates an encrypted backup under backups/ and asks for a passphrase of at least 12 characters. Keep the encrypted file and passphrase off that server. It includes messages, media, agent/provider keys and server settings; it excludes agent scratch workspaces and subscription sign-ins, so run sudo ./hive login again for each plan after a restore.
 
 Restore only using the same server release and address, following restore.sh and GUIDE.md from that bundle. Before an upgrade, keep a recoverable backup and follow upgrade.sh's checks. Do not assume an old image can reverse a database migration. Losing both the owner recovery key and administrative server access can strand the installation.
 
