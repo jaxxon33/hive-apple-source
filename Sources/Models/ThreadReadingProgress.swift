@@ -19,7 +19,7 @@ struct ThreadReadingProgress {
         eventIDs.last(where: reached.contains)
     }
 
-    /// Paul (2026-12-12): offer "Jump to latest" when the reader is not at the newest
+    /// Offer "Jump to latest" when the reader is not at the newest
     /// message — either parked on an older search hit (whose window may not even
     /// include the newest) or with messages below the furthest one reached. Reaching
     /// the newest still gates Settle (newerBelow == 0), so the jump never skips reading.

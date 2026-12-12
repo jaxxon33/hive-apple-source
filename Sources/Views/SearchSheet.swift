@@ -94,6 +94,9 @@ struct SearchSheet: View {
         }
         searching = true
         error = nil
+        // Hide stale rows while the new query loads, so a superseded search never
+        // stays visible if its reply is late or its error path is taken.
+        results = []
         do {
             let found = try await store.client.search(query: trimmed, rootId: rootId)
             guard !Task.isCancelled else { return }

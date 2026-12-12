@@ -576,9 +576,9 @@ struct ThreadView: View {
 
     private var thread: TriageThread? { store.payload?.threads.first { $0.rootId == rootId } }
 
-    // Paul (2026-12-12): "Jump to latest" leaves a search-hit view. `jumpedToLatest`
-    // drops the focus so the un-anchored newest page reloads; `pendingJumpToLatest`
-    // scrolls to the newest once that page loads. Settle stays locked (canSettle /
+    // "Jump to latest" leaves a search-hit view. `jumpedToLatest` drops the focus
+    // so the un-anchored newest page reloads; `pendingJumpToLatest` scrolls to the
+    // newest once that non-empty page loads. Settle stays locked (canSettle /
     // newerBelow) until the reader has actually seen the newest message.
     @State private var jumpedToLatest = false
     @State private var pendingJumpToLatest = false
@@ -835,7 +835,17 @@ struct ThreadView: View {
         return ThreadReadingProgress.offersJumpToLatest(newerBelow: newerBelow, focused: activeFocus != nil)
     }
 
-    private func jumpToLatest() {
+    private func jumpToLatest(_ proxy: ScrollViewProxy) {
+        // Already showing the newest page and not parked on a search hit (e.g.
+        // scrolled up with messages below): the current view contains the newest
+        // message, so scrolling it now is enough — no reload is coming.
+        if read != nil, activeFocus == nil, read?.anchored != true {
+            openedRoot = loadedRoot
+            if let last = items.last { proxy.scrollTo(last.id, anchor: .bottom) }
+            return
+        }
+        // Parked on a search hit: drop the focus so the un-anchored newest page
+        // reloads, and scroll once that non-empty page arrives (onChange(of: ids)).
         liveFocus = nil
         jumpedToLatest = true
         pendingJumpToLatest = true
@@ -919,7 +929,7 @@ struct ThreadView: View {
             .coordinateSpace(name: "thread-viewport")
             .overlay(alignment: .bottom) {
                 if showJumpToLatest {
-                    Button { jumpToLatest() } label: {
+                    Button { jumpToLatest(proxy) } label: {
                         Label("Jump to latest", systemImage: "arrow.down.to.line")
                     }
                     .buttonStyle(.borderedProminent)
@@ -937,6 +947,9 @@ struct ThreadView: View {
             }
             .onChange(of: read?.events.map(\.id) ?? []) { _, ids in
                 if pendingJumpToLatest {
+                    // Don't consume on the empty transition while the un-anchored
+                    // page is still loading; wait for the real non-empty page.
+                    guard !ids.isEmpty else { return }
                     pendingJumpToLatest = false
                     openedRoot = loadedRoot
                     if let last = items.last { proxy.scrollTo(last.id, anchor: .bottom) }
