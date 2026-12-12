@@ -841,7 +841,7 @@ struct ThreadView: View {
         // message, so scrolling it now is enough — no reload is coming.
         if read != nil, activeFocus == nil, read?.anchored != true {
             openedRoot = loadedRoot
-            if let last = items.last { proxy.scrollTo(last.id, anchor: .bottom) }
+            if let last = threadItems.last { proxy.scrollTo(last.id, anchor: .bottom) }
             return
         }
         // Parked on a search hit: drop the focus so the un-anchored newest page
