@@ -94,6 +94,17 @@ struct RootView: View {
     #endif
 }
 
+/// "5m ago" that keeps counting while it stays on screen.
+struct RelativeTime: View {
+    let timestamp: String
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            Text(Dates.relative(timestamp, now: context.date))
+        }
+    }
+}
+
 struct CountsBar: View {
     @Binding var path: [RootView.Route]
     @EnvironmentObject private var store: HiveStore
@@ -186,7 +197,7 @@ struct FilteredThreadsView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(thread.channelTitle).foregroundStyle(.cyan).bold()
                             Text(thread.displayTitle).lineLimit(3).multilineTextAlignment(.leading)
-                            Text(Dates.relative(thread.lastAt)).hiveFont(.caption).foregroundStyle(.secondary)
+                            RelativeTime(timestamp: thread.lastAt).hiveFont(.caption).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
@@ -497,15 +508,17 @@ struct ChannelHiveView: View {
 
     private func threadCell(_ thread: TriageThread) -> some View {
         Button { path.append(.thread(thread)) } label: {
-            #if HIVE2 && os(macOS)
-            HexText(title: thread.displayTitle, badge: badge(thread).capitalized, color: tone(thread).text)
-                .accessibilityHidden(true)
-            #else
-            VStack(spacing: 6) {
-                Text(thread.displayTitle).hiveFont(.caption2).lineLimit(3)
-                Text(badge(thread)).hiveFont(.caption2).bold()
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                #if HIVE2 && os(macOS)
+                HexText(title: thread.displayTitle, badge: badge(thread, at: context.date).capitalized, color: tone(thread).text)
+                    .accessibilityHidden(true)
+                #else
+                VStack(spacing: 6) {
+                    Text(thread.displayTitle).hiveFont(.caption2).lineLimit(3)
+                    Text(badge(thread, at: context.date)).hiveFont(.caption2).bold()
+                }
+                #endif
             }
-            #endif
         }
         #if HIVE2 && os(macOS)
         .buttonStyle(HexButtonStyle(tone: tone(thread), shapedLabel: true, working: store.isWorking(rootId: thread.rootId)))
@@ -517,10 +530,10 @@ struct ChannelHiveView: View {
         #endif
     }
 
-    private func badge(_ thread: TriageThread) -> String {
+    private func badge(_ thread: TriageThread, at now: Date = Date()) -> String {
         if thread.status == .needsYou, let kind = thread.reportKind { return kind }
         if thread.waiting?.overdue == true { return "waiting" }
-        return Dates.relative(thread.lastAt)
+        return Dates.relative(thread.lastAt, now: now)
     }
 
     private func tone(_ thread: TriageThread) -> Tone { store.tone(for: thread) }
@@ -1111,7 +1124,7 @@ struct FullMessageView: View {
         VStack(alignment: .leading, spacing: 24) {
             HStack {
                 Text(event.label).foregroundStyle(MessageText.authorColor(event, isOwner: isOwner)).bold()
-                Text(Dates.relative(event.createdAt)).foregroundStyle(.secondary)
+                RelativeTime(timestamp: event.createdAt).foregroundStyle(.secondary)
             }
             .hiveFont(.title)
             Text("Scroll up or down to read. Back returns to the thread.")
@@ -1322,7 +1335,7 @@ private struct MessageRow: View, Equatable {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(event.label).bold().foregroundStyle(MessageText.authorColor(event, isOwner: isOwner))
-                Text(Dates.relative(event.createdAt)).foregroundStyle(.secondary)
+                RelativeTime(timestamp: event.createdAt).foregroundStyle(.secondary)
                 #if HIVE2 && (os(iOS) || os(macOS))
                 // Selection can't run across paragraphs drawn as separate views (lists, tables),
                 // so a full post gets one tap to copy all of it.
