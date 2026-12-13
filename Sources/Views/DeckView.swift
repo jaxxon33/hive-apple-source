@@ -138,7 +138,7 @@ struct DeckView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(thread.channelTitle).foregroundStyle(.cyan).bold()
                 Text(thread.displayTitle).hiveFont(.title2).multilineTextAlignment(.leading)
-                Text(Dates.relative(thread.lastAt)).hiveFont(.caption).foregroundStyle(.secondary)
+                RelativeTime(timestamp: thread.lastAt).hiveFont(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, minHeight: 220, alignment: .topLeading)
             .padding(24)
