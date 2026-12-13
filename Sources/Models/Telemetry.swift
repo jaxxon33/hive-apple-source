@@ -149,6 +149,65 @@ struct UsagePace {
     let level: UsageLevel
 }
 
+/// One agent's quota pool, from `GET /api/agent-tiles`.
+struct AgentQuota: Decodable, Equatable {
+    let pubkey: String
+    let pool: String
+    let poolTitle: String
+    let free: Bool
+    let left: Double?
+    let blocked: Bool
+    let resetsAt: String?
+    let small: Bool
+}
+
+struct AgentTilesPayload: Decodable, Equatable {
+    let agents: [AgentQuota]
+    /// The owner's messages from the last 30 days that tag each pubkey.
+    let uses: [String: Int]
+
+    func quota(for pubkey: String) -> AgentQuota? {
+        let key = pubkey.lowercased()
+        return agents.first { $0.pubkey == key }
+    }
+}
+
+/// What the ring round an idle agent's badge shows (Paul, 2026-12-13): the
+/// share of its pool left, or a red ring while the pool is blocked. Free
+/// local models and unknown pools have no ring.
+enum TileRing: Equatable {
+    case left(fraction: Double, label: String)
+    case blocked(label: String)
+
+    var label: String {
+        switch self {
+        case .left(_, let label), .blocked(let label): return label
+        }
+    }
+
+    init?(_ quota: AgentQuota?, at now: Date) {
+        guard let quota, !quota.free else { return nil }
+        let reset = quota.resetsAt.flatMap(Dates.parse)
+        let until = { (date: Date) in
+            UsageMetric(label: "", value: 0, unit: "percent", resetsAt: quota.resetsAt, startsAt: nil, windowSeconds: nil)
+                .resetCountdown(at: date)
+        }
+        if quota.blocked {
+            // Past its reset the reading is stale until the next refresh.
+            if let reset, reset <= now { return nil }
+            let back = reset != nil ? until(now) : nil
+            self = .blocked(label: "\(quota.poolTitle): out of quota" + (back.map { ", back in \($0)" } ?? ""))
+            return
+        }
+        guard let raw = quota.left, raw.isFinite else { return nil }
+        let left = min(100, max(0, raw))
+        let resets = reset.map { $0 > now } == true ? until(now) : nil
+        let title = quota.poolTitle + (quota.small ? " (small pool)" : "")
+        self = .left(fraction: left / 100,
+                     label: "\(title): \(Int(left.rounded()))% left" + (resets.map { ", resets in \($0)" } ?? ""))
+    }
+}
+
 struct Gx10Activity: Decodable {
     let ok: Bool
     let cpuPercent: Double?

@@ -6,23 +6,29 @@ final class TelemetryTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-baseURL", "http://127.0.0.1:18762"]
         app.launch()
-        let quota = app.buttons["quota-codex"]
-        XCTAssertTrue(quota.waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["quota-fixture-metrics"].exists)
-        XCTAssertTrue(quota.label.contains("1wk window 100% used"), "Home shows the longest window, so an exhausted week is never hidden: " + quota.label)
-        XCTAssertFalse(quota.label.contains("5h window"), "A 5h window under 80% stays on the detail screen")
+        let gpu = app.descendants(matching: .any)["gpu-usage"].firstMatch
+        XCTAssertTrue(gpu.waitForExistence(timeout: 20))
+        XCTAssertEqual(gpu.value as? String, "68%")
         #if HIVE2
         for label in ["Needs attention", "Ready to settle", "Waiting", "Quiet"] {
             XCTAssertTrue(app.staticTexts[label].exists, "Complete attention legend: " + label)
         }
         #endif
-        let gpu = app.descendants(matching: .any)["gpu-usage"].firstMatch
-        XCTAssertTrue(gpu.waitForExistence(timeout: 10))
-        XCTAssertEqual(gpu.value as? String, "68%")
+        XCTAssertFalse(app.buttons["quota-codex"].exists, "Quotas live in Settings, not on Home (Paul, 2026-12-13)")
         let preview = XCTAttachment(screenshot: app.screenshot())
-        preview.name = "iPhone GPU usage bar"
+        preview.name = "iPhone Home without quotas"
         preview.lifetime = .keepAlways
         add(preview)
+        let quota = app.buttons["quota-codex"]
+        app.buttons["Settings"].tap(until: { quota.exists })
+        XCTAssertTrue(quota.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["quota-fixture-metrics"].exists)
+        XCTAssertTrue(quota.label.contains("1wk window 100% used"), "The chip shows the longest window, so an exhausted week is never hidden: " + quota.label)
+        XCTAssertFalse(quota.label.contains("5h window"), "A 5h window under 80% stays on the detail screen")
+        let settings = XCTAttachment(screenshot: app.screenshot())
+        settings.name = "iPhone Settings quotas"
+        settings.lifetime = .keepAlways
+        add(settings)
         let exhausted = app.staticTexts["Quota exhausted"]
         quota.tap(until: { exhausted.exists })
         XCTAssertTrue(exhausted.waitForExistence(timeout: 5))

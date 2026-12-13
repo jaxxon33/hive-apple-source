@@ -245,9 +245,9 @@ struct ComposerView: View {
                                     text += (text.isEmpty || text.hasSuffix(" ") ? "" : " ") + "@\(member.title) "
                                 }
                             }
-                            .buttonStyle(AgentTileStyle(pubkey: member.pubkey, name: member.title, selected: recipients.contains(member.pubkey), working: store.isWorking(channelId: channelId, rootId: rootId, pubkey: member.pubkey)))
+                            .buttonStyle(AgentTileStyle(pubkey: member.pubkey, name: member.title, selected: recipients.contains(member.pubkey), working: store.isWorking(channelId: channelId, rootId: rootId, pubkey: member.pubkey), ring: store.agentRing(pubkey: member.pubkey)))
                             .accessibilityIdentifier("composer-recipient-\(member.pubkey)")
-                            .accessibilityValue((recipients.contains(member.pubkey) ? "Selected" : "Not selected") + (store.isWorking(channelId: channelId, rootId: rootId, pubkey: member.pubkey) ? ", Working" : ""))
+                            .accessibilityValue((recipients.contains(member.pubkey) ? "Selected" : "Not selected") + (store.isWorking(channelId: channelId, rootId: rootId, pubkey: member.pubkey) ? ", Working" : store.agentRing(pubkey: member.pubkey).map { ", " + $0.label } ?? ""))
                             .disabled(busy || pending != nil)
                         }
                         #if os(iOS) || os(macOS)
@@ -413,7 +413,7 @@ struct ComposerView: View {
                 members = members.filter { $0.pubkey != postingPubkey }
                 if pending == nil && recipients.isEmpty { recipients = Set(members.map(\.pubkey)) }
             }
-            members = RecipientOrder.sorted(members, pubkey: \.pubkey, title: \.title)
+            members = RecipientOrder.sorted(members, pubkey: \.pubkey, title: \.title, uses: store.recipientUses)
             loaded = true
         } catch { self.error = error.localizedDescription }
     }
@@ -425,7 +425,7 @@ struct ComposerView: View {
     #if os(iOS) || os(macOS)
     /// The person just joined the project: show their tile selected, as if it had been tapped.
     @MainActor private func addedToProject(_ roster: [ChannelMember], pubkey: String) {
-        members = RecipientOrder.sorted(roster, pubkey: \.pubkey, title: \.title)
+        members = RecipientOrder.sorted(roster, pubkey: \.pubkey, title: \.title, uses: store.recipientUses)
         guard let member = members.first(where: { $0.pubkey == pubkey }), !recipients.contains(pubkey) else { return }
         recipients.insert(pubkey)
         text += (text.isEmpty || text.hasSuffix(" ") ? "" : " ") + "@\(member.title) "

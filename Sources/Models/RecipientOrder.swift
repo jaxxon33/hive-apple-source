@@ -1,9 +1,15 @@
 import Foundation
 
 /// Agents Paul sends to most come first, then A–Z (Paul, 2026-10-09).
-/// Counts are kept on each device.
+/// The server's counts cover every device and thread replies; this device's
+/// counts are the fallback for older servers.
 enum RecipientOrder {
     static let key = "hive2.recipientUse"
+
+    static func counts(server: [String: Int]?, defaults: UserDefaults = .standard) -> [String: Int] {
+        if let server, !server.isEmpty { return server }
+        return counts(defaults)
+    }
 
     static func sorted<Item>(_ items: [Item], pubkey: (Item) -> String, title: (Item) -> String,
                              uses: [String: Int] = counts()) -> [Item] {
