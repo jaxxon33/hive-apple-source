@@ -76,4 +76,38 @@ final class QuotaTests: XCTestCase {
         XCTAssertEqual(antigravity.title, "Antigravity")
         XCTAssertEqual(antigravity.headline?.label, "Gemini · Weekly")
     }
+
+    private func agentQuota(left: Double? = 94, blocked: Bool = false, resetIn: Double? = 4 * 86_400,
+                            free: Bool = false, small: Bool = false) -> AgentQuota {
+        AgentQuota(pubkey: String(repeating: "a", count: 64), pool: "claude", poolTitle: "Claude", free: free, left: left,
+                   blocked: blocked, resetsAt: resetIn.map { ISO8601DateFormatter().string(from: now.addingTimeInterval($0)) },
+                   small: small)
+    }
+
+    func testTileRingShowsPoolLeftWithItsReset() {
+        XCTAssertEqual(TileRing(agentQuota(), at: now), .left(fraction: 0.94, label: "Claude: 94% left, resets in 4d 0h"))
+        XCTAssertEqual(TileRing(agentQuota(left: 140, resetIn: nil), at: now), .left(fraction: 1, label: "Claude: 100% left"))
+        XCTAssertEqual(TileRing(agentQuota(left: 100, resetIn: nil, small: true), at: now)?.label, "Claude (small pool): 100% left")
+    }
+
+    func testTileRingTurnsRedWhileBlockedUntilItsReset() {
+        let blocked = agentQuota(left: 0, blocked: true, resetIn: 130 * 60)
+        XCTAssertEqual(TileRing(blocked, at: now), .blocked(label: "Claude: out of quota, back in 2h 10m"))
+        XCTAssertNil(TileRing(blocked, at: now.addingTimeInterval(131 * 60)))
+        XCTAssertEqual(TileRing(agentQuota(blocked: true, resetIn: nil), at: now), .blocked(label: "Claude: out of quota"))
+    }
+
+    func testTileRingIsAbsentForLocalModelsAndUnknownPools() throws {
+        XCTAssertNil(TileRing(agentQuota(left: nil, free: true), at: now))
+        XCTAssertNil(TileRing(agentQuota(left: nil), at: now))
+        XCTAssertNil(TileRing(nil, at: now))
+        let json = """
+        {"agents":[{"pubkey":"\(String(repeating: "a", count: 64))","pool":"claude","poolTitle":"Claude","free":false,
+          "left":94,"blocked":false,"resetsAt":null,"small":false}],"uses":{"bb":3}}
+        """
+        let tiles = try JSONDecoder().decode(AgentTilesPayload.self, from: Data(json.utf8))
+        XCTAssertEqual(tiles.quota(for: String(repeating: "A", count: 64))?.left, 94)
+        XCTAssertNil(tiles.quota(for: "b"))
+        XCTAssertEqual(tiles.uses, ["bb": 3])
+    }
 }

@@ -29,8 +29,9 @@ struct AgentTileStyle: ButtonStyle {
     var name = ""
     var selected = false
     var working = false
+    var ring: TileRing?
     func makeBody(configuration: Configuration) -> some View {
-        AgentTileBody(pubkey: pubkey, name: name, selected: selected, working: working, pressed: configuration.isPressed) {
+        AgentTileBody(pubkey: pubkey, name: name, selected: selected, working: working, ring: ring, pressed: configuration.isPressed) {
             configuration.label
         }
     }
@@ -41,6 +42,7 @@ private struct AgentTileBody<Label: View>: View {
     let name: String
     let selected: Bool
     let working: Bool
+    let ring: TileRing?
     let pressed: Bool
     @ViewBuilder let label: () -> Label
     @Environment(\.isFocused) private var focused
@@ -60,14 +62,18 @@ private struct AgentTileBody<Label: View>: View {
         #endif
     }
     private var isWorking: Bool { working && enabled }
+    // The working spinner takes the ring's place while the agent works.
+    private var quota: TileRing? { working ? nil : ring }
+    private var blocked: Bool { if case .blocked = quota { return true } else { return false } }
     private var initial: String { name.first.map { String($0).uppercased() } ?? "" }
 
     var body: some View {
         HStack(spacing: 8) {
             ZStack {
-                Circle().fill(color(saturation: 0.65, lightness: 0.42))
-                Text(initial).font(.system(size: badgeSize * 0.48, weight: .bold)).foregroundStyle(.white)
+                Circle().fill(color(saturation: 0.65, lightness: 0.42)).opacity(blocked ? 0.45 : 1)
+                Text(initial).font(.system(size: badgeSize * 0.48, weight: .bold)).foregroundStyle(.white.opacity(blocked ? 0.45 : 1))
                 if isWorking { AgentWorkingRing(color: accent).padding(-4) }
+                else if let quota { AgentQuotaRing(ring: quota, color: accent).padding(-4) }
             }
             .frame(width: badgeSize, height: badgeSize)
             .accessibilityHidden(true)
@@ -91,6 +97,44 @@ private struct AgentTileBody<Label: View>: View {
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .opacity(enabled ? (pressed ? 0.75 : 1) : 0.5)
         .scaleEffect(focused ? 1.06 : 1)
+        .modifier(QuotaHelp(label: quota?.label))
+    }
+}
+
+/// Hover (Mac) or press and hold (iPhone, iPad) shows the quota and when it resets.
+private struct QuotaHelp: ViewModifier {
+    let label: String?
+    func body(content: Content) -> some View {
+        if let label {
+            #if os(iOS)
+            content.contextMenu { Text(label) }
+            #elseif os(macOS)
+            content.help(label)
+            #else
+            content
+            #endif
+        } else {
+            content
+        }
+    }
+}
+
+/// Paul (2026-12-13): idle, the ring shows the pool's quota left in the agent's
+/// own colour, like the working spinner; red while the pool is blocked.
+private struct AgentQuotaRing: View {
+    let ring: TileRing
+    let color: Color
+    var body: some View {
+        ZStack {
+            switch ring {
+            case .left(let fraction, _):
+                Circle().stroke(color.opacity(0.25), lineWidth: 3)
+                Circle().trim(from: 0, to: fraction).stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+            case .blocked:
+                Circle().stroke(Color.red, lineWidth: 3)
+            }
+        }
     }
 }
 

@@ -176,6 +176,10 @@ struct HiveClient {
         try await send(request("/api/usage"), as: UsagePayload.self)
     }
 
+    func agentTiles() async throws -> AgentTilesPayload {
+        try await send(request("/api/agent-tiles"), as: AgentTilesPayload.self)
+    }
+
     #if HIVE2
     func changes(cursor: String) async throws -> ChangeSnapshot {
         var req = try request("/api/changes?cursor=" + cursor)

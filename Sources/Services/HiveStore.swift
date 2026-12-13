@@ -35,7 +35,7 @@ final class HiveStore: ObservableObject {
         telemetryTask?.cancel(); telemetryTask = nil
         pairingTask?.cancel(); pairingTask = nil
         pairing = nil; pairingError = nil; scope = nil; deviceLabel = nil
-        payload = nil; usage = nil; gx10 = nil; error = nil; notice = nil; undoOffer = nil
+        payload = nil; usage = nil; agentTiles = nil; gx10 = nil; error = nil; notice = nil; undoOffer = nil
         #if HIVE2
         clearSavedInbox()
         let wasActive = activityTask != nil
@@ -69,6 +69,8 @@ final class HiveStore: ObservableObject {
     @Published private(set) var deviceLabel: String?
     @Published private(set) var usage: UsagePayload?
     @Published private(set) var usageConfigured = false
+    /// Pool readings and use counts for agent tiles; nil on older servers.
+    @Published private(set) var agentTiles: AgentTilesPayload?
     @Published private(set) var gx10: Gx10Activity?
     /// This server has sent a real GPU sample at some point (remembered per address).
     /// A new owner's server has no GPU service, so it never shows the GPU row; a server
@@ -94,6 +96,14 @@ final class HiveStore: ObservableObject {
     @Published private(set) var workingActivity: WorkingActivity?
     private var activityTask: Task<Void, Never>?
     #endif
+
+    /// The quota ring for an agent's tile, or nil when it has none.
+    func agentRing(pubkey: String, at now: Date = Date()) -> TileRing? {
+        TileRing(agentTiles?.quota(for: pubkey), at: now)
+    }
+
+    /// Recipient use counts for ordering agent tiles.
+    var recipientUses: [String: Int] { RecipientOrder.counts(server: agentTiles?.uses) }
 
     func isWorking(channelId: String? = nil, rootId: String? = nil, pubkey: String? = nil) -> Bool {
         #if HIVE2
@@ -233,6 +243,7 @@ final class HiveStore: ObservableObject {
         let client = self.client
         let credential = DeviceToken.load(for: client.baseURL)
         async let gx10Result = try? client.gx10Activity()
+        async let tilesResult = try? client.agentTiles()
         if telemetryConfigCheckedAt.map({ Date().timeIntervalSince($0) >= 60 }) ?? true {
             let config = try? await client.telemetryConfig()
             guard generation == connectionGeneration, credential == DeviceToken.load(for: client.baseURL) else { return }
@@ -245,8 +256,10 @@ final class HiveStore: ObservableObject {
         }
         let newUsage = usageConfigured ? try? await client.usage() : nil
         let newGX10 = await gx10Result
+        let newTiles = await tilesResult
         guard generation == connectionGeneration, credential == DeviceToken.load(for: client.baseURL) else { return }
         usage = newUsage; gx10 = newGX10
+        if agentTiles != newTiles { agentTiles = newTiles }
         if !hasGx10, newGX10?.collectedAt != nil {
             hasGx10 = true
             UserDefaults.standard.set(true, forKey: Self.gx10SeenKey + baseURLString)
@@ -418,6 +431,7 @@ final class HiveStore: ObservableObject {
         telemetryConfigCheckedAt = nil
         usageConfigured = false
         usage = nil
+        agentTiles = nil
         desktopWatch = Desktop.drop(desktopWatch)
         publishDesktop()
         #endif

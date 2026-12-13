@@ -48,7 +48,7 @@ struct ThreadReplyControls: View {
         .modifier(LocalComposer(enabled: sharedRequest == nil, request: $localRequest, thread: thread))
         .task(id: thread.channelId) {
             do {
-                members = RecipientOrder.sorted(try await store.client.members(thread.channelId), pubkey: \.pubkey, title: \.title)
+                members = RecipientOrder.sorted(try await store.client.members(thread.channelId), pubkey: \.pubkey, title: \.title, uses: store.recipientUses)
                 error = nil
             }
             catch { self.error = "Recipients unavailable. Open Reply to try again." }
@@ -61,9 +61,9 @@ struct ThreadReplyControls: View {
                 Text(member.title)
             }
             .accessibilityIdentifier("recipient-\(member.pubkey)")
-            .accessibilityValue(store.isWorking(rootId: thread.rootId, pubkey: member.pubkey) ? "Working" : "")
+            .accessibilityValue(store.isWorking(rootId: thread.rootId, pubkey: member.pubkey) ? "Working" : store.agentRing(pubkey: member.pubkey)?.label ?? "")
             .hiveFont(.callout)
-            .buttonStyle(AgentTileStyle(pubkey: member.pubkey, name: member.title, working: store.isWorking(rootId: thread.rootId, pubkey: member.pubkey)))
+            .buttonStyle(AgentTileStyle(pubkey: member.pubkey, name: member.title, working: store.isWorking(rootId: thread.rootId, pubkey: member.pubkey), ring: store.agentRing(pubkey: member.pubkey)))
         }
     }
 }

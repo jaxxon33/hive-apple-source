@@ -1,56 +1,18 @@
 import SwiftUI
 
-/// Compact home indicators; details are revealed only when a quota is selected.
+/// Compact home indicators. Quotas live on agent tiles and in Settings, not
+/// on Home (Paul, 2026-12-13).
 struct TelemetryView: View {
     @EnvironmentObject private var store: HiveStore
-    @State private var selectedProvider: UsageProvider?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             attentionLegend.hiveFont(.caption2)
-            if store.usageConfigured {
-                WrapLayout(spacing: 4) {
-                    ForEach(store.usage?.headerProviders ?? []) { provider in
-                        Button {
-                            selectedProvider = provider
-                        } label: {
-                            QuotaChip(provider: provider)
-                        }
-                        .buttonStyle(MessageButtonStyle())
-                        .accessibilityIdentifier("quota-\(provider.id)")
-                    }
-                    if store.usage == nil {
-                        Text("Quotas unavailable").hiveFont(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
             if store.hasGx10 {
                 TimelineView(.periodic(from: .now, by: 5)) { context in
                     GPUUsageBar(value: store.gx10?.gpuUsage(at: context.date))
                 }
             }
-        }
-        .sheet(item: $selectedProvider) { provider in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Text(provider.title).hiveFont(.title).bold()
-                        Spacer()
-                        Button("Close") { selectedProvider = nil }
-                    }
-                    Text(provider.scope).foregroundStyle(.secondary)
-                    if provider.exhausted { Text("Quota exhausted").foregroundStyle(.red) }
-                    ForEach(Array(provider.metrics.enumerated()), id: \.offset) { _, metric in
-                        QuotaMetricView(metric: metric)
-                    }
-                    Text(provider.note).hiveFont(.caption).foregroundStyle(.secondary)
-                    if let refreshed = (store.usage?.refreshedAt).flatMap(Dates.parse) {
-                        Text("Updated \(refreshed.formatted(date: .abbreviated, time: .shortened))").hiveFont(.caption)
-                    }
-                }
-                .padding(PlatformLayout.padding)
-            }
-            .hiveSheetFrame()
         }
     }
 
@@ -94,6 +56,51 @@ struct TelemetryView: View {
 
 }
 
+/// Quota chips for Settings; selecting one reveals every window.
+struct QuotaListView: View {
+    @EnvironmentObject private var store: HiveStore
+    @State private var selectedProvider: UsageProvider?
+
+    var body: some View {
+        WrapLayout(spacing: 4) {
+            ForEach(store.usage?.headerProviders ?? []) { provider in
+                Button {
+                    selectedProvider = provider
+                } label: {
+                    QuotaChip(provider: provider)
+                }
+                .buttonStyle(MessageButtonStyle())
+                .accessibilityIdentifier("quota-\(provider.id)")
+            }
+            if store.usage == nil {
+                Text("Quotas unavailable").hiveFont(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .sheet(item: $selectedProvider) { provider in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Text(provider.title).hiveFont(.title).bold()
+                        Spacer()
+                        Button("Close") { selectedProvider = nil }
+                    }
+                    Text(provider.scope).foregroundStyle(.secondary)
+                    if provider.exhausted { Text("Quota exhausted").foregroundStyle(.red) }
+                    ForEach(Array(provider.metrics.enumerated()), id: \.offset) { _, metric in
+                        QuotaMetricView(metric: metric)
+                    }
+                    Text(provider.note).hiveFont(.caption).foregroundStyle(.secondary)
+                    if let refreshed = (store.usage?.refreshedAt).flatMap(Dates.parse) {
+                        Text("Updated \(refreshed.formatted(date: .abbreviated, time: .shortened))").hiveFont(.caption)
+                    }
+                }
+                .padding(PlatformLayout.padding)
+            }
+            .hiveSheetFrame()
+        }
+    }
+}
+
 private struct GPUUsageBar: View {
     let value: Double?
     private var color: Color {
@@ -127,7 +134,7 @@ private struct GPUUsageBar: View {
     }
 }
 
-/// Home chip: the longest-period meter as a pace-coloured bar, plus badges
+/// Quota chip: the longest-period meter as a pace-coloured bar, plus badges
 /// for any other meter at 80%+ (a 5h window that is about to block work).
 private struct QuotaChip: View {
     let provider: UsageProvider

@@ -146,6 +146,13 @@ struct SettingsView: View {
                     }
                 }
                 if let pairingError = store.pairingError { Text(pairingError).foregroundStyle(.red) }
+                if store.usageConfigured {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Quotas").hiveFont(.headline)
+                        QuotaListView()
+                        Text("Agent tiles show what is left in each agent's pool.").hiveFont(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 #if HIVE2 && (os(iOS) || os(macOS))
                 Button("Restart an agent…") { showAgentRestart = true }
                     .hiveComposerPresentation(isPresented: $showAgentRestart) { AgentRestartView() }

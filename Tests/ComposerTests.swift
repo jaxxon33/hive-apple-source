@@ -101,7 +101,16 @@ final class ComposerTests: XCTestCase {
         XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap(until: { thread.exists })
         XCTAssertTrue(thread.waitForExistence(timeout: 5)); thread.tap()
         let tile = app.buttons["recipient-" + String(repeating: "0", count: 64)]
-        XCTAssertTrue(tile.waitForExistence(timeout: 5)); tile.tap()
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+        let busy = app.buttons["recipient-" + String(format: "%064x", 1)]
+        XCTAssertTrue(busy.waitForExistence(timeout: 5))
+        XCTAssertTrue((tile.value as? String)?.contains("Fixture pool: 72% left") == true, "Idle tile ring: \(tile.value ?? "nil")")
+        XCTAssertTrue((busy.value as? String)?.hasPrefix("Busy pool: out of quota, back in 2h") == true, "Blocked tile ring: \(busy.value ?? "nil")")
+        let rings = XCTAttachment(screenshot: app.screenshot())
+        rings.name = "iPhone agent tile quota rings"
+        rings.lifetime = .keepAlways
+        add(rings)
+        tile.tap()
         let editor = app.textViews["Message text"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         let recipient = app.buttons["composer-recipient-" + String(repeating: "0", count: 64)]

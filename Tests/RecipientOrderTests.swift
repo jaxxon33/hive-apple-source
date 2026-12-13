@@ -17,6 +17,16 @@ final class RecipientOrderTests: XCTestCase {
         XCTAssertEqual(order(["cc": 2, "bb": 2]), ["ant", "zed", "Bee"])
     }
 
+    func testServerCountsWinAndThisDeviceIsTheFallback() {
+        let defaults = UserDefaults(suiteName: "RecipientOrderServerTests")!
+        defaults.removePersistentDomain(forName: "RecipientOrderServerTests")
+        RecipientOrder.record(["aa"], defaults: defaults)
+        XCTAssertEqual(RecipientOrder.counts(server: ["bb": 3], defaults: defaults), ["bb": 3])
+        XCTAssertEqual(RecipientOrder.counts(server: [:], defaults: defaults), ["aa": 1])
+        XCTAssertEqual(RecipientOrder.counts(server: nil, defaults: defaults), ["aa": 1])
+        defaults.removePersistentDomain(forName: "RecipientOrderServerTests")
+    }
+
     func testRecordCountsEachRecipientOncePerSend() {
         let defaults = UserDefaults(suiteName: "RecipientOrderTests")!
         defaults.removePersistentDomain(forName: "RecipientOrderTests")

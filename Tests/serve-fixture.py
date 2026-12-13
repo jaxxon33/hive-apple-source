@@ -280,6 +280,12 @@ class Handler(BaseHTTPRequestHandler):
                             threads=(cell_threads if cell_text_fixture else (recent_threads if recent_fixture else [thread])), channels=channels)
             if tools_fixture:
                 data["threads"] += [quick_thread, multi_thread]
+        elif self.path == "/api/agent-tiles" and not os.getenv("HIVE_FIXTURE_NO_TELEMETRY"):
+            later = (datetime.now(timezone.utc) + timedelta(hours=2, minutes=10)).isoformat()
+            data = dict(agents=[
+                dict(pubkey="0" * 64, pool="fixture", poolTitle="Fixture pool", free=False, left=72, blocked=False, resetsAt=None, small=False),
+                dict(pubkey=f"{1:064x}", pool="busy", poolTitle="Busy pool", free=False, left=0, blocked=True, resetsAt=later, small=False)],
+                uses={"0" * 64: 3})
         elif self.path == "/api/usage" and not os.getenv("HIVE_FIXTURE_NO_TELEMETRY"):
             data = dict(refreshedAt=now, cacheSeconds=300, providers=[
                 dict(id="codex", label="Codex", status="ok", scope="Account-wide quota", note="Two rolling windows", metrics=[
