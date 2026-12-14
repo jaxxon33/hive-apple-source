@@ -122,5 +122,82 @@ final class SettleReaderTests: XCTestCase {
         wait(for: [shown], timeout: 10)
         XCTAssertFalse(app.textViews["message-body-post-0"].isHittable)
     }
+
+    /// Unfocused thread with unread messages below offers Jump to latest;
+    /// tapping it scrolls to the newest message and unlocks Settle.
+    func testJumpToLatestFromUnfocusedThreadUnlocksSettle() throws {
+        let reset = expectation(description: "Reset isolated fixture")
+        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:18764/test/reset")!) { _, _, error in
+            XCTAssertNil(error)
+            reset.fulfill()
+        }.resume()
+        wait(for: [reset], timeout: 5)
+        let app = XCUIApplication()
+        app.launchArguments = ["-baseURL", "http://127.0.0.1:18764", "-threadLastRead.root", "post-0"]
+        app.launch()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "need you")).firstMatch.waitForExistence(timeout: 20))
+        let next = app.buttons["Next"].firstMatch
+        let settle = app.buttons["settle-thread"]
+        let jump = app.buttons["jump-to-latest"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20))
+        next.tap(until: { app.buttons["deck-card"].exists })
+        app.buttons["deck-card"].tap(until: { settle.exists })
+        XCTAssertTrue(settle.waitForExistence(timeout: 15))
+        XCTAssertFalse(settle.isEnabled)
+        XCTAssertTrue(jump.waitForExistence(timeout: 10), "Unfocused thread with newer messages below must offer Jump to latest")
+        // Verify overlay sits cleanly above the bottom action bar on iPhone.
+        XCTAssertLessThanOrEqual(jump.frame.maxY, settle.frame.minY + 4, "Jump to latest must not overlap the bottom action bar")
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = "iphone-jump-to-latest-unfocused"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        jump.tap()
+        let newest = app.textViews["message-body-post-3"]
+        let enabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: settle)
+        wait(for: [enabled], timeout: 10)
+        XCTAssertTrue(newest.isHittable, "Newest message must be visible after Jump to latest")
+        XCTAssertFalse(jump.exists, "Jump to latest hides once the newest message is reached")
+    }
+
+    /// An anchored old search hit keeps Settle locked; Jump to latest with a
+    /// delayed reload waits for the newest page, scrolls to the last row, and
+    /// unlocks Settle.
+    func testAnchoredHitDelayedJumpToLatestUnlocksSettle() throws {
+        let reset = expectation(description: "Reset isolated fixture with delayed unanchored load")
+        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:18764/test/reset?delay=1")!) { _, _, error in
+            XCTAssertNil(error)
+            reset.fulfill()
+        }.resume()
+        wait(for: [reset], timeout: 5)
+        let app = XCUIApplication()
+        app.launchArguments = ["-baseURL", "http://127.0.0.1:18764", "-threadLastRead.root", "post-0"]
+        app.launch()
+        let search = app.buttons["hive-search"]
+        let field = app.textFields["hive-search-field"]
+        XCTAssertTrue(search.waitForExistence(timeout: 20))
+        search.tap(until: { field.exists })
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        app.typeText("anchored")
+        let hit = app.buttons["search-hit-old-10"]
+        XCTAssertTrue(hit.waitForExistence(timeout: 10))
+        hit.tap()
+        let settle = app.buttons["settle-thread"]
+        let jump = app.buttons["jump-to-latest"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 15))
+        XCTAssertTrue(settle.waitForExistence(timeout: 15))
+        XCTAssertFalse(settle.isEnabled, "Settle must stay locked on an anchored search hit")
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = "iphone-jump-to-latest-anchored"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        jump.tap()
+        // Wait for the delayed un-anchored newest page to load and scroll to post-3.
+        let enabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: settle)
+        wait(for: [enabled], timeout: 15)
+        XCTAssertTrue(app.textViews["message-body-post-3"].isHittable)
+        XCTAssertFalse(jump.exists)
+    }
     #endif
 }

@@ -72,7 +72,7 @@ struct FirstOwnerSetupView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Set up your server").hiveFont(.headline)
             Text("Hive connects to a server you operate. Install the Hive server package first, then enter its HTTPS address above.").hiveFont(.caption).foregroundStyle(.secondary)
-            Button("Server setup guide (preview)") { showGuide = true }
+            Button("Server setup guide") { showGuide = true }
                 .hiveComposerPresentation(isPresented: $showGuide) { SelfHostingGuideView() }
             Button("Check server setup") { check() }.disabled(busy || !store.hasServer)
             if let status {

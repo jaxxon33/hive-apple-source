@@ -12,6 +12,7 @@ struct SearchSheet: View {
     @State private var searching = false
     @State private var error: String?
     @State private var searchTask: Task<Void, Never>?
+    @State private var requestGen = 0
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
@@ -59,6 +60,10 @@ struct SearchSheet: View {
         .padding()
         .hiveComposerBackground()
         .hiveSheetFrame()
+        .onDisappear {
+            searchTask?.cancel()
+            requestGen &+= 1
+        }
     }
 
     private func hitRow(_ hit: SearchHit, caption: String) -> some View {
@@ -75,33 +80,37 @@ struct SearchSheet: View {
 
     private func schedule() {
         searchTask?.cancel()
-        let current = query
+        requestGen &+= 1
+        let gen = requestGen
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Invalidate stale rows on edit immediately so a superseded query or
+        // late response can never overwrite or linger on screen.
+        results = []
+        error = nil
+        guard trimmed.count >= 2 else {
+            searching = false
+            return
+        }
+        searching = true
         searchTask = Task {
             try? await Task.sleep(nanoseconds: 250_000_000)
-            guard !Task.isCancelled else { return }
-            await run(current)
+            guard !Task.isCancelled, gen == requestGen else { return }
+            await run(trimmed, gen: gen)
         }
     }
 
     @MainActor
-    private func run(_ current: String) async {
-        let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 2 else {
-            results = []
-            searching = false
-            error = nil
-            return
-        }
-        searching = true
-        error = nil
+    private func run(_ trimmed: String, gen: Int) async {
+        guard !Task.isCancelled, gen == requestGen else { return }
         do {
             let found = try await store.client.search(query: trimmed, rootId: rootId)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, gen == requestGen else { return }
             results = found
             searching = false
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, gen == requestGen else { return }
             self.error = error.localizedDescription
+            results = []
             searching = false
         }
     }

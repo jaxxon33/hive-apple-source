@@ -591,7 +591,15 @@ struct ThreadView: View {
 
     private var thread: TriageThread? { store.payload?.threads.first { $0.rootId == rootId } }
 
-    private var activeFocus: String? { liveFocus ?? focusEventId }
+    // "Jump to latest" leaves a search-hit view. `jumpedToLatest` drops the focus
+    // so the un-anchored newest page reloads; `pendingJumpToLatest` scrolls to the
+    // newest once that non-empty page loads. Settle stays locked (canSettle /
+    // newerBelow) until the reader has actually seen the newest message.
+    @State private var jumpedToLatest = false
+    @State private var pendingJumpToLatest = false
+    @State private var loadNonce = 0
+    @State private var jumpReloadToken = 0
+    private var activeFocus: String? { jumpedToLatest ? nil : (liveFocus ?? focusEventId) }
 
     /// iPhone, and iPad in narrow split view: messages fill the screen and
     /// the actions sit in a bar along the bottom.
@@ -615,7 +623,17 @@ struct ThreadView: View {
                     .padding(PlatformLayout.padding)
             }
         }
-        .task(id: "\(rootId)|\(activeFocus ?? "")|\(AppIdentity.showsTelemetry ? (thread?.lastId ?? "") : "")|\(store.client.baseURL.absoluteString)") {
+        .onChange(of: rootId) { _, _ in
+            jumpedToLatest = false
+            pendingJumpToLatest = false
+            liveFocus = nil
+        }
+        .onChange(of: focusEventId) { _, _ in
+            jumpedToLatest = false
+            pendingJumpToLatest = false
+            liveFocus = nil
+        }
+        .task(id: "\(rootId)|\(activeFocus ?? "")|\(jumpReloadToken)|\(AppIdentity.showsTelemetry ? (thread?.lastId ?? "") : "")|\(store.client.baseURL.absoluteString)") {
             let loadKey = "\(rootId)|\(activeFocus ?? "")|\(store.client.baseURL.absoluteString)"
             if loadedRoot != loadKey {
                 read = nil
@@ -627,10 +645,14 @@ struct ThreadView: View {
                 let latest = try await store.client.thread(rootId, focus: activeFocus)
                 try Task.checkCancellation()
                 read = latest
+                loadNonce &+= 1
             } catch is CancellationError {
                 // A newer thread version has already started its own read.
             } catch {
-                if !Task.isCancelled { loadError = error.localizedDescription }
+                if !Task.isCancelled {
+                    pendingJumpToLatest = false
+                    loadError = error.localizedDescription
+                }
             }
         }
         .confirmationDialog("Snooze until…", isPresented: $showSnooze) {
@@ -681,6 +703,7 @@ struct ThreadView: View {
         .hiveComposerPresentation(isPresented: $showSearch) {
             SearchSheet(rootId: rootId) { hit in
                 showSearch = false
+                jumpedToLatest = false
                 if hit.rootId == rootId {
                     liveFocus = hit.eventId
                 } else {
@@ -891,6 +914,32 @@ struct ThreadView: View {
         AppIdentity.showsTelemetry ? read?.events.last : nil
     }
 
+    /// Show "Jump to latest" whenever the newest message is not yet in view:
+    /// parked on a search hit, or scrolled up with messages below the furthest
+    /// reached. Reaching the newest still gates Settle, so it never skips reading.
+    private var showJumpToLatest: Bool {
+        guard thread != nil, read != nil, loadError == nil, !pendingJumpToLatest else { return false }
+        return ThreadReadingProgress.offersJumpToLatest(newerBelow: newerBelow, focused: activeFocus != nil || read?.anchored == true)
+    }
+
+    private func jumpToLatest(_ proxy: ScrollViewProxy) {
+        // Already showing the newest page and not parked on a search hit (e.g.
+        // scrolled up with messages below): the current view contains the newest
+        // message, so scrolling it now is enough — no reload is coming.
+        if read != nil, activeFocus == nil, read?.anchored != true {
+            openedRoot = loadedRoot
+            if let last = threadItems.last { proxy.scrollTo(last.id, anchor: .bottom) }
+            return
+        }
+        // Parked on a search hit: drop the focus so the un-anchored newest page
+        // reloads, and scroll once that non-empty page arrives (onChange(of: loadNonce)).
+        let wasFocused = activeFocus != nil
+        pendingJumpToLatest = true
+        liveFocus = nil
+        jumpedToLatest = true
+        if !wasFocused { jumpReloadToken &+= 1 }
+    }
+
     private var messages: some View {
         // Computed once per redraw: it sorts every project, so per-row calls added up.
         let names = mentionNames
@@ -967,6 +1016,16 @@ struct ThreadView: View {
                 .padding(.vertical, PlatformLayout.messagesInset)
             }
             .coordinateSpace(name: "thread-viewport")
+            .overlay(alignment: .bottom) {
+                if showJumpToLatest {
+                    Button { jumpToLatest(proxy) } label: {
+                        Label("Jump to latest", systemImage: "arrow.down.to.line")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .padding(.bottom, 8)
+                    .accessibilityIdentifier("jump-to-latest")
+                }
+            }
             .onPreferenceChange(MessageBottomsKey.self) { bottoms in
                 let visible = bottoms.filter { $0.value >= 0 && $0.value <= viewport.size.height + 1 }.keys
                 // Writing state on every scroll frame re-renders every message and stutters on iPhone.
@@ -975,7 +1034,17 @@ struct ThreadView: View {
                     saveLastRead()
                 }
             }
-            .onChange(of: read?.events.map(\.id) ?? []) { _, ids in
+            .onChange(of: loadNonce) { _, _ in
+                let ids = read?.events.map(\.id) ?? []
+                if pendingJumpToLatest {
+                    // Don't consume on an empty or anchored page; wait for the
+                    // real non-empty newest page.
+                    guard !ids.isEmpty, activeFocus == nil, read?.anchored != true else { return }
+                    pendingJumpToLatest = false
+                    openedRoot = loadedRoot
+                    if let last = items.last { proxy.scrollTo(last.id, anchor: .bottom) }
+                    return
+                }
                 if let focus = activeFocus, ids.contains(focus) { proxy.scrollTo(focus, anchor: .center) }
                 // Later refreshes keep the reader where it is.
                 guard openedRoot != loadedRoot, let read else { return }
@@ -1000,8 +1069,10 @@ struct ThreadView: View {
     private func saveLastRead() {
         // Messages seen before the opening scroll would otherwise count as read.
         guard openedRoot == loadedRoot, let ids = read?.events.map(\.id), let furthest = readingProgress.furthest(in: ids) else { return }
-        if let saved = ThreadOpenPosition.lastRead(rootId: rootId), let old = ids.firstIndex(of: saved),
-           let new = ids.firstIndex(of: furthest), old >= new { return }
+        // A search hit (focused, server-anchored, or mid-jump reload) parks the viewport
+        // on an old region; do not let it move the saved place.
+        guard activeFocus == nil, read?.anchored != true, !pendingJumpToLatest else { return }
+        guard ThreadOpenPosition.shouldSaveLastRead(saved: ThreadOpenPosition.lastRead(rootId: rootId), furthest: furthest, on: ids) else { return }
         ThreadOpenPosition.saveLastRead(furthest, rootId: rootId)
     }
 

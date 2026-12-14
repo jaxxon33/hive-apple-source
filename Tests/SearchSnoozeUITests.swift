@@ -75,4 +75,22 @@ final class SearchSnoozeUITests: XCTestCase {
         wake.tap()
         XCTAssertTrue(app.buttons["settle-thread"].firstMatch.waitForExistence(timeout: 15))
     }
+
+    func testSearchClearsStaleResultsOnError() throws {
+        let app = launch()
+        let search = app.buttons["hive-search"]
+        let field = app.textFields["hive-search-field"]
+        XCTAssertTrue(search.waitForExistence(timeout: 20))
+        search.tap(until: { field.exists })
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        app.typeText("quota")
+        let newest = app.buttons["search-hit-search-new"]
+        XCTAssertTrue(newest.waitForExistence(timeout: 10))
+        // Replace with a failing query: stale rows must disappear immediately and stay gone on error.
+        field.tap()
+        let deleteAll = String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5)
+        app.typeText(deleteAll + "failquery")
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: newest)
+        wait(for: [gone], timeout: 10)
+    }
 }

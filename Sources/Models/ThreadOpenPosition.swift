@@ -19,6 +19,19 @@ enum ThreadOpenPosition {
         defaults.string(forKey: key(rootId))
     }
 
+    /// A search hit opens an anchored page that may not contain the saved
+    /// bookmark, so positions are only comparable within a page that still shows
+    /// both ends: block an equal-or-backward move there, and let a normal page
+    /// advance freely once the saved message has scrolled off the top (so a reopen
+    /// lands on the first unread, not the newest). The caller suppresses anchored
+    /// windows entirely, so this only ever runs on a normal page.
+    static func shouldSaveLastRead(saved: String?, furthest: String, on page: [String]) -> Bool {
+        guard let saved, let old = page.firstIndex(of: saved), let new = page.firstIndex(of: furthest) else {
+            return true
+        }
+        return old < new
+    }
+
     static func saveLastRead(_ eventId: String, rootId: String, defaults: UserDefaults = .standard) {
         guard defaults.string(forKey: key(rootId)) != eventId else { return }
         defaults.set(eventId, forKey: key(rootId))
