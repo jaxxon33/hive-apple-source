@@ -143,6 +143,32 @@ struct ComposerView: View {
         send()
     }
 
+    #if os(macOS)
+    // A sheet can collapse multiple confirmation actions. Keep all four controls
+    // outside the scrolling editor and recipient list.
+    private var macComposerActions: some View {
+        HStack(spacing: 10) {
+            Button("Close") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .disabled(busy)
+            Spacer(minLength: 0)
+            ForEach(ComposerQuickPrompt.allCases) { prompt in
+                Button(prompt.label) { quickSend(prompt) }
+                    .help(prompt.text)
+                    .accessibilityIdentifier(prompt.accessibilityIdentifier)
+                    .disabled(!canQuickSend(prompt))
+            }
+            Spacer(minLength: 0)
+            Button(pending == nil ? "Send" : "Retry Send") { send() }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canSend)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 12)
+        .background(.bar)
+    }
+    #endif
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -298,6 +324,9 @@ struct ComposerView: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
+            #if os(macOS)
+            .safeAreaInset(edge: .bottom, spacing: 0) { macComposerActions }
+            #else
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }.disabled(busy)
@@ -323,20 +352,9 @@ struct ComposerView: View {
                     Button(pending == nil ? "Send" : "Retry Send") { send() }
                         .buttonStyle(.borderedProminent).disabled(!canSend)
                 }
-                #elseif os(macOS)
-                // Keep quick-prompt buttons between Close (cancellationAction) and Send on macOS sheets.
-                ToolbarItemGroup(placement: .confirmationAction) {
-                    ForEach(ComposerQuickPrompt.allCases) { prompt in
-                        Button(prompt.label) { quickSend(prompt) }
-                            .help(prompt.text)
-                            .accessibilityIdentifier(prompt.accessibilityIdentifier)
-                            .disabled(!canQuickSend(prompt))
-                    }
-                    Button(pending == nil ? "Send" : "Retry Send") { send() }
-                        .buttonStyle(.borderedProminent).disabled(!canSend)
-                }
                 #endif
             }
+            #endif
             .interactiveDismissDisabled(busy)
             .confirmationDialog("This message may already have reached the relay. Check the thread before sending a changed version.", isPresented: $confirmEdit, titleVisibility: .visible) {
                 Button("Clear pending send and edit") { pending = nil; saveDraft() }
