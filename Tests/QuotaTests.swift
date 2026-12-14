@@ -78,16 +78,27 @@ final class QuotaTests: XCTestCase {
     }
 
     private func agentQuota(left: Double? = 94, blocked: Bool = false, resetIn: Double? = 4 * 86_400,
-                            free: Bool = false, small: Bool = false) -> AgentQuota {
+                            free: Bool = false, small: Bool = false, window: Double? = nil) -> AgentQuota {
         AgentQuota(pubkey: String(repeating: "a", count: 64), pool: "claude", poolTitle: "Claude", free: free, left: left,
                    blocked: blocked, resetsAt: resetIn.map { ISO8601DateFormatter().string(from: now.addingTimeInterval($0)) },
-                   small: small)
+                   windowSeconds: window, small: small)
     }
 
-    func testTileRingShowsPoolLeftWithItsReset() {
-        XCTAssertEqual(TileRing(agentQuota(), at: now), .left(fraction: 0.94, label: "Claude: 94% left, resets in 4d 0h"))
-        XCTAssertEqual(TileRing(agentQuota(left: 140, resetIn: nil), at: now), .left(fraction: 1, label: "Claude: 100% left"))
-        XCTAssertEqual(TileRing(agentQuota(left: 100, resetIn: nil, small: true), at: now)?.label, "Claude (small pool): 100% left")
+    func testTileRingShowsPoolUsedWithItsReset() {
+        XCTAssertEqual(TileRing(agentQuota(), at: now), .used(fraction: 0.06, pace: nil, label: "Claude: 6% used, resets in 4d 0h"))
+        XCTAssertEqual(TileRing(agentQuota(left: 140, resetIn: nil), at: now), .used(fraction: 0, pace: nil, label: "Claude: 0% used"))
+        XCTAssertEqual(TileRing(agentQuota(left: 100, resetIn: nil, small: true), at: now)?.label, "Claude (small pool): 0% used")
+    }
+
+    func testTileRingPaceTickIsHowFarThroughTheWindow() throws {
+        // A week with 4 days to go: 3/7 of the way through.
+        let ring = TileRing(agentQuota(window: 7 * 86_400), at: now)
+        guard case .used(_, let pace, _) = ring else { return XCTFail("expected a used ring") }
+        XCTAssertEqual(try XCTUnwrap(pace), 3.0 / 7.0, accuracy: 0.001)
+        // No window length (an older server) or no reset time: no tick.
+        guard case .used(_, nil, _) = TileRing(agentQuota(resetIn: nil, window: 7 * 86_400), at: now) else {
+            return XCTFail("no reset time means no tick")
+        }
     }
 
     func testTileRingTurnsRedWhileBlockedUntilItsReset() {

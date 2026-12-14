@@ -158,6 +158,8 @@ struct AgentQuota: Decodable, Equatable {
     let left: Double?
     let blocked: Bool
     let resetsAt: String?
+    /// Length of the window `left` reads; drives the pace tick. Older servers omit it.
+    var windowSeconds: Double? = nil
     let small: Bool
 }
 
@@ -172,16 +174,18 @@ struct AgentTilesPayload: Decodable, Equatable {
     }
 }
 
-/// What the ring round an idle agent's badge shows (Paul, 2026-12-13): the
-/// share of its pool left, or a red ring while the pool is blocked. Free
-/// local models and unknown pools have no ring.
+/// What the ring round an idle agent's badge shows. Paul (2026-12-14): the
+/// share of its pool already used, like the Quota Monitor bars, with a white
+/// tick at how far through the window we are (`pace`, 0–1, when known).
+/// A red ring while the pool is blocked. Free local models and unknown pools
+/// have no ring.
 enum TileRing: Equatable {
-    case left(fraction: Double, label: String)
+    case used(fraction: Double, pace: Double?, label: String)
     case blocked(label: String)
 
     var label: String {
         switch self {
-        case .left(_, let label), .blocked(let label): return label
+        case .used(_, _, let label), .blocked(let label): return label
         }
     }
 
@@ -200,11 +204,16 @@ enum TileRing: Equatable {
             return
         }
         guard let raw = quota.left, raw.isFinite else { return nil }
-        let left = min(100, max(0, raw))
-        let resets = reset.map { $0 > now } == true ? until(now) : nil
+        let used = 100 - min(100, max(0, raw))
+        let live = reset.map { $0 > now } == true
+        let resets = live ? until(now) : nil
+        let pace = live
+            ? UsageMetric(label: "", value: used, unit: "percent", resetsAt: quota.resetsAt, startsAt: nil,
+                          windowSeconds: quota.windowSeconds).pace(at: now).map { $0.elapsed / 100 }
+            : nil
         let title = quota.poolTitle + (quota.small ? " (small pool)" : "")
-        self = .left(fraction: left / 100,
-                     label: "\(title): \(Int(left.rounded()))% left" + (resets.map { ", resets in \($0)" } ?? ""))
+        self = .used(fraction: used / 100, pace: pace,
+                     label: "\(title): \(Int(used.rounded()))% used" + (resets.map { ", resets in \($0)" } ?? ""))
     }
 }
 

@@ -104,7 +104,7 @@ final class ComposerTests: XCTestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
         let busy = app.buttons["recipient-" + String(format: "%064x", 1)]
         XCTAssertTrue(busy.waitForExistence(timeout: 5))
-        XCTAssertTrue((tile.value as? String)?.contains("Fixture pool: 72% left") == true, "Idle tile ring: \(tile.value ?? "nil")")
+        XCTAssertTrue((tile.value as? String)?.contains("Fixture pool: 28% used") == true, "Idle tile ring: \(tile.value ?? "nil")")
         XCTAssertTrue((busy.value as? String)?.hasPrefix("Busy pool: out of quota, back in 2h") == true, "Blocked tile ring: \(busy.value ?? "nil")")
         let rings = XCTAttachment(screenshot: app.screenshot())
         rings.name = "iPhone agent tile quota rings"

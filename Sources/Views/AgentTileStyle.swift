@@ -119,22 +119,45 @@ private struct QuotaHelp: ViewModifier {
     }
 }
 
-/// Paul (2026-12-13): idle, the ring shows the pool's quota left in the agent's
-/// own colour, like the working spinner; red while the pool is blocked.
+/// Idle, the ring fills with the pool's quota used in the agent's own colour,
+/// like the working spinner (Paul, 2026-12-13/14); red while the pool is blocked.
+/// A white tick marks how far through the window we are, like the Quota
+/// Monitor bars: fill short of the tick means spare quota.
 private struct AgentQuotaRing: View {
     let ring: TileRing
     let color: Color
     var body: some View {
         ZStack {
             switch ring {
-            case .left(let fraction, _):
+            case .used(let fraction, let pace, _):
                 Circle().stroke(color.opacity(0.25), lineWidth: 3)
                 Circle().trim(from: 0, to: fraction).stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
+                if let pace { PaceTick(fraction: pace) }
             case .blocked:
                 Circle().stroke(Color.red, lineWidth: 3)
             }
         }
+    }
+}
+
+/// White with a dark edge so it shows on any fill. It runs from just inside the
+/// ring to the ring's outer edge, never past it (Paul, 2026-12-14).
+private struct PaceTick: View {
+    let fraction: Double
+    var body: some View {
+        GeometryReader { geometry in
+            let radius = min(geometry.size.width, geometry.size.height) / 2
+            let outer = radius + 1.5 // the 3-pt ring's outer edge
+            let length: CGFloat = 6
+            Rectangle().fill(Color.white)
+                .frame(width: 2, height: length)
+                .overlay(Rectangle().stroke(Color.black.opacity(0.8), lineWidth: 0.75))
+                .offset(y: -(outer - length / 2))
+                .rotationEffect(.degrees(360 * min(1, max(0, fraction))))
+                .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .accessibilityHidden(true)
     }
 }
 
