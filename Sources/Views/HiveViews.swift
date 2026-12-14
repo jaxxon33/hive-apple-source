@@ -1302,9 +1302,19 @@ private struct ProgressCardView<Row: View>: View {
     private func approvalSection(_ asked: String) -> some View {
         let decision = ApprovalCards.decision(events, card: card, ownerPubkey: ownerPubkey)
         let superseded = latestRequestId != nil && latestRequestId != card.latest.id
+        // Routines from chat (2026-11-23): a proposal's Approve creates the routine.
+        let proposal = RoutineProposal.parse(card.latest.content)
+        let problem = proposal?.problem(author: card.latest.pubkey, ownerPubkey: ownerPubkey)
+        // "Routine created" needs the receipt a confirmed write adds to the reply;
+        // a plain Approved (older client) leaves the card asking.
+        let created = proposal != nil && RoutineProposal.hasReceipt(events.map { ($0.pubkey, $0.replyTo, $0.content) },
+                                                                    requestId: card.latest.id, ownerPubkey: ownerPubkey)
         VStack(alignment: .leading, spacing: 8) {
             Divider().overlay(tone.fill.opacity(0.7))
-            if decision == .approved {
+            if created {
+                Text("Routine created").hiveFont(.caption).bold().foregroundStyle(.green)
+                    .accessibilityIdentifier("approval-approved-\(card.id)")
+            } else if decision == .approved && proposal == nil {
                 Text("Approved").hiveFont(.caption).bold().foregroundStyle(.green)
                     .accessibilityIdentifier("approval-approved-\(card.id)")
             } else if decision == .denied {
@@ -1314,11 +1324,23 @@ private struct ProgressCardView<Row: View>: View {
                 Text("Superseded by a newer request.").hiveFont(.caption).foregroundStyle(.secondary)
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("Approval").hiveFont(.caption).bold().foregroundStyle(tone.text)
+                    Text(proposal == nil ? "Approval" : "Routine").hiveFont(.caption).bold().foregroundStyle(tone.text)
                         .padding(.horizontal, 10).padding(.vertical, 3)
                         .background(Capsule().fill(tone.fill))
-                    Text(asked).hiveFont(.callout).bold()
-                        .accessibilityIdentifier("approval-action-\(card.id)")
+                    if let proposal {
+                        Text(proposal.summary(agentName: card.agent)).hiveFont(.callout).bold()
+                            .accessibilityIdentifier("routine-proposal-\(card.id)")
+                    } else {
+                        Text(asked).hiveFont(.callout).bold()
+                            .accessibilityIdentifier("approval-action-\(card.id)")
+                    }
+                }
+                if let problem {
+                    Text("Hive won't create this routine: \(problem)").hiveFont(.caption).foregroundStyle(.red)
+                        .accessibilityIdentifier("routine-problem-\(card.id)")
+                } else if decision == .approved {
+                    Text("Approved, but no routine was made yet.").hiveFont(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("routine-not-made-\(card.id)")
                 }
                 // The TV has no owner key by default: without a posting identity the card
                 // shows the ask and reads its state, and Paul decides on another device.
@@ -1337,10 +1359,12 @@ private struct ProgressCardView<Row: View>: View {
                         }
                     } else {
                         HStack(spacing: 8) {
-                            Button("Approve") { ondecide?(.approved, nil) }
-                                .disabled(approving)
-                                .buttonStyle(.borderedProminent)
-                                .accessibilityIdentifier("approve-\(card.id)")
+                            if problem == nil {
+                                Button(proposal == nil ? "Approve" : "Create routine") { ondecide?(.approved, nil) }
+                                    .disabled(approving)
+                                    .buttonStyle(.borderedProminent)
+                                    .accessibilityIdentifier("approve-\(card.id)")
+                            }
                             Button("Deny") { showNote = true }
                                 .disabled(approving)
                                 .accessibilityIdentifier("deny-\(card.id)")

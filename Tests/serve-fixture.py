@@ -89,6 +89,23 @@ multi_events = [dict(id=multi_ask, pubkey=f"{1:064x}", label="Other Agent 01", c
                      content="Two quick ones.\n\n**Which build?**\nChoices: Beta / Release\n\n"
                              "Which devices?\nChoices (all that apply): iPhone / iPad / Mac\nStatus: question")]
 
+# Routines from chat: an agent proposes a routine for itself.
+routine_fixture = bool(os.getenv("HIVE_FIXTURE_ROUTINE"))
+routine_agent = "a" * 64
+routine_events = [
+    dict(id="routine-ask", pubkey="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9", label="Owner", createdAt=now,
+         content="@Helper check the backups every Monday at 7", mentionsOwner=False),
+    dict(id="routine-card", pubkey=routine_agent, label="Helper", createdAt=now, replyTo="routine-ask", mentionsOwner=True,
+         content="I can do that every Monday.\n\nRoutine: Check backups\nEvery: hive-routine v1 repeat=days tz=Australia/Melbourne at=07:00 days=MON agent=" + routine_agent +
+                 "\nTask: check the backups and tell me if any failed\nApprove: create routine \"Check backups\"\nStatus: review")]
+# An older client's plain Approved (no receipt) must not show "Routine created".
+if os.getenv("HIVE_FIXTURE_ROUTINE_PLAIN"):
+    routine_events.append(dict(id="routine-plain", pubkey="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+                               label="Owner", createdAt=now, replyTo="routine-card", mentionsOwner=False,
+                               content='@Helper Approved: create routine "Check backups"'))
+if routine_fixture:
+    thread = dict(thread, title="Backups routine", lastId=routine_events[-1]["id"], count=len(routine_events), reportKind="question")
+
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global settled, archived_woken, snoozed, fail_next_snooze
@@ -273,6 +290,8 @@ class Handler(BaseHTTPRequestHandler):
                     import time
                     time.sleep(0.6)
                 data = dict(events=settle_events, total=4, truncated=False, anchored=False)
+            elif routine_fixture:
+                data = dict(ownerPubkey="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9", events=routine_events, total=len(routine_events), truncated=False)
             else:
                 data = dict(ownerPubkey=chat_owner, events=chat_events, total=len(chat_events), truncated=False) if chat_fixture else \
                     dict(events=[dict(id="long-post", label="Codex", createdAt=now,

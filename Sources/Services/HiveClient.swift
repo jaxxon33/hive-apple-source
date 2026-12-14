@@ -203,6 +203,13 @@ struct HiveClient {
         catch let error as APIError where error.status == 404 { return nil }
     }
 
+    /// One routine id looked up exactly, or nil when the server predates the lookup.
+    func routineLookup(_ id: String) async throws -> RoutineLookup? {
+        guard UUID(uuidString: id) != nil, id == id.lowercased() else { throw PublishFailure.unexpectedResponse }
+        do { return try await send(request("/api/routines/\(id)"), as: RoutineLookup.self) }
+        catch let error as APIError where error.status == 404 { return nil }
+    }
+
     /// Explicit tool reads can use owner signing when this device is not paired.
     /// Background reaction refreshes call this only when a pairing token exists.
     func toolRead<T: Decodable>(_ path: String, as type: T.Type, signer: AuthorizedSigner? = nil, ownerFallback: Bool = true) async throws -> T {
