@@ -143,3 +143,60 @@ final class ChatToolsUITests: XCTestCase {
     }
 }
 #endif
+
+#if os(macOS)
+import XCTest
+
+/// Use the isolated Mac host with the local composer fixture on port 18762.
+final class MacComposerUITests: XCTestCase {
+    func testQuickPromptsRemainVisibleInNewThreadAndReply() throws {
+        let app = XCUIApplication(bundleIdentifier: "au.net.x.hive2mac.uitesthost")
+        let base = "http://127.0.0.1:18762"
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-hiveUITest", "YES",
+                               "-baseURL", base, "-hive2.draft.\(base).channel-0.new", "",
+                               "-hive2.draft.\(base).channel-0.root", ""]
+        app.launch()
+        defer { app.terminate() }
+        app.activate()
+
+        let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 20))
+        channel.click()
+        let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
+        XCTAssertTrue(thread.waitForExistence(timeout: 10))
+        app.buttons["New Thread"].firstMatch.click()
+        checkPrompts(app, name: "New Thread")
+        thread.click()
+        let reply = app.buttons["Reply"].firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 10))
+        reply.click()
+        checkPrompts(app, name: "Reply")
+    }
+
+    private func checkPrompts(_ app: XCUIApplication, name: String) {
+        let agent = app.buttons["composer-recipient-" + String(repeating: "0", count: 64)]
+        XCTAssertTrue(agent.waitForExistence(timeout: 10))
+        let prompts = [app.buttons["composer-quick-continue"], app.buttons["composer-quick-next-step"]]
+        for button in prompts {
+            XCTAssertTrue(button.exists, "\(name) is missing \(button)")
+            XCTAssertFalse(button.isEnabled)
+        }
+        agent.click()
+        let proof = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        proof.name = "Mac composer \(name)"
+        proof.lifetime = .keepAlways
+        add(proof)
+        for button in prompts {
+            XCTAssertTrue(button.isEnabled && button.isHittable)
+        }
+        let close = app.buttons["Close"].firstMatch
+        let send = app.buttons["Send"].firstMatch
+        XCTAssertTrue(close.isHittable && send.isHittable)
+        XCTAssertLessThanOrEqual(close.frame.maxX, prompts[0].frame.minX)
+        XCTAssertLessThanOrEqual(prompts[0].frame.maxX, prompts[1].frame.minX)
+        XCTAssertLessThanOrEqual(prompts[1].frame.maxX, send.frame.minX)
+        close.click()
+        XCTAssertTrue(agent.waitForNonExistence(timeout: 5))
+    }
+}
+#endif
