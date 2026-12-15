@@ -1,4 +1,5 @@
 import SwiftUI
+import QuartzCore
 
 /// Every agent tile is the same size so a row of them reads as a grid
 /// (Paul, 2026-10-11). Containers use `width` to lay them out.
@@ -162,23 +163,68 @@ private struct PaceTick: View {
     }
 }
 
-/// Light the inside edge of the badge without moving the quota or the initial.
-private struct AgentWorkingGlow: View {
+/// Animate just the gradient layer. A SwiftUI pulse can redraw the grid every frame.
+private struct AgentWorkingGlow {
     let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        let glow = Circle().fill(.radialGradient(
-            colors: [.clear, .white.opacity(0.85)], center: .center,
-            startRadius: size * 0.24, endRadius: size * 0.5
-        ))
-        if reduceMotion {
-            glow
-        } else {
-            glow.phaseAnimator([false, true]) { view, bright in
-                view.opacity(bright ? 1 : 0.35)
-            } animation: { _ in .easeInOut(duration: 1.1) }
+    private func update(_ view: AgentGlowView) {
+        view.update(size: size, steady: reduceMotion)
+    }
+}
+
+#if os(macOS)
+extension AgentWorkingGlow: NSViewRepresentable {
+    func makeNSView(context: Context) -> AgentGlowView { AgentGlowView(frame: .zero) }
+    func updateNSView(_ view: AgentGlowView, context: Context) { update(view) }
+}
+#else
+extension AgentWorkingGlow: UIViewRepresentable {
+    func makeUIView(context: Context) -> AgentGlowView { AgentGlowView(frame: .zero) }
+    func updateUIView(_ view: AgentGlowView, context: Context) { update(view) }
+}
+#endif
+
+private final class AgentGlowView: PlatformLayerView {
+    private let glow = CAGradientLayer()
+    private var steady = true
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        glow.type = .radial
+        glow.startPoint = CGPoint(x: 0.5, y: 0.5)
+        glow.endPoint = CGPoint(x: 1, y: 1)
+        glow.colors = [CGColor(gray: 1, alpha: 0), CGColor(gray: 1, alpha: 0.85)]
+        glow.locations = [0.48, 1]
+        glow.masksToBounds = true
+        hostLayer.addSublayer(glow)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func update(size: CGFloat, steady: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glow.frame = CGRect(x: 0, y: 0, width: size, height: size)
+        glow.cornerRadius = size / 2
+        CATransaction.commit()
+        self.steady = steady
+        animate()
+    }
+
+    override func animate() {
+        if steady {
+            glow.removeAnimation(forKey: "pulse")
+            return
         }
+        guard glow.animation(forKey: "pulse") == nil else { return }
+        let pulse = CABasicAnimation(keyPath: "opacity")
+        pulse.fromValue = 0.35
+        pulse.toValue = 1
+        pulse.duration = 1.1
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        glow.add(pulse, forKey: "pulse")
     }
 }
 #endif

@@ -164,7 +164,7 @@ final class ComposerTests: XCTestCase {
         XCTAssertTrue(reply.waitForExistence(timeout: 5)); reply.tap()
         let agent = app.buttons["composer-recipient-" + String(repeating: "0", count: 64)]
         XCTAssertTrue(agent.waitForExistence(timeout: 5))
-        if agent.value as? String == "Selected" { agent.tap() }
+        if (agent.value as? String)?.hasPrefix("Selected") == true { agent.tap() }
         agent.tap()
         let editor = app.textViews["Message text"]
         // After a hardware-key test the simulator can take a moment to give the box keyboard focus.
