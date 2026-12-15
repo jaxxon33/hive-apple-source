@@ -96,7 +96,16 @@ private struct AgentTileBody<Label: View>: View {
         .frame(width: AgentTile.width(scale: scale), height: AgentTile.height(scale: scale))
         .foregroundStyle(Color.primary)
         .background(color(saturation: 0.55, lightness: 0.40).opacity(selected ? 0.45 : 0.16), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(focused ? Color.primary : accent.opacity(selected ? 1 : 0.35), lineWidth: focused || selected ? 2 : 1))
+        .overlay {
+            let border = RoundedRectangle(cornerRadius: 10)
+            if isWorking {
+                // Keep the lit edge inside the scrolling row even if it clips the outer halo.
+                border.strokeBorder(focused ? Color.primary : accent, lineWidth: 2)
+                    .shadow(color: accent, radius: 3)
+            } else {
+                border.stroke(focused ? Color.primary : accent.opacity(selected ? 1 : 0.35), lineWidth: focused || selected ? 2 : 1)
+            }
+        }
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .opacity(enabled ? (pressed ? 0.75 : 1) : 0.5)
         .scaleEffect(focused ? 1.06 : 1)
