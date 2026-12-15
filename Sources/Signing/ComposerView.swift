@@ -264,6 +264,8 @@ struct ComposerView: View {
                     Text("Choose who receives this message.").hiveFont(.caption).foregroundStyle(.secondary)
                     LazyVGrid(columns: AgentTile.columns(scale: textScale), alignment: .leading, spacing: 8) {
                         ForEach(members) { member in
+                            let tile = AgentTileStyle(pubkey: member.pubkey, name: member.title, selected: recipients.contains(member.pubkey),
+                                                      working: store.isWorking(channelId: channelId, rootId: rootId, pubkey: member.pubkey), ring: store.agentRing(pubkey: member.pubkey))
                             Button(member.title) {
                                 if recipients.contains(member.pubkey) { recipients.remove(member.pubkey) }
                                 else {
@@ -271,9 +273,9 @@ struct ComposerView: View {
                                     text += (text.isEmpty || text.hasSuffix(" ") ? "" : " ") + "@\(member.title) "
                                 }
                             }
-                            .buttonStyle(AgentTileStyle(pubkey: member.pubkey, name: member.title, selected: recipients.contains(member.pubkey), working: store.isWorking(channelId: channelId, rootId: rootId, pubkey: member.pubkey), ring: store.agentRing(pubkey: member.pubkey)))
+                            .buttonStyle(tile)
                             .accessibilityIdentifier("composer-recipient-\(member.pubkey)")
-                            .accessibilityValue((recipients.contains(member.pubkey) ? "Selected" : "Not selected") + (store.isWorking(channelId: channelId, rootId: rootId, pubkey: member.pubkey) ? ", Working" : store.agentRing(pubkey: member.pubkey).map { ", " + $0.label } ?? ""))
+                            .accessibilityValue(tile.accessibilityValue)
                             .disabled(busy || pending != nil)
                         }
                         #if os(iOS) || os(macOS)

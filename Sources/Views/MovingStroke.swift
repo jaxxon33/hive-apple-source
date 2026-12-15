@@ -49,7 +49,7 @@ final class MovingStrokeView: PlatformLayerView {
         CATransaction.commit()
     }
 
-    func animate() {
+    override func animate() {
         guard let spec, shape.animation(forKey: "motion") == nil else { return }
         let animation: CABasicAnimation
         switch spec.motion {
@@ -76,9 +76,10 @@ final class MovingStrokeView: PlatformLayerView {
 class PlatformLayerView: NSView {
     override init(frame: CGRect) { super.init(frame: frame); wantsLayer = true }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    func animate() {}
     var hostLayer: CALayer { layer! }
     override func layout() { super.layout(); (self as? MovingStrokeView)?.layoutShape() }
-    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); (self as? MovingStrokeView)?.animate() }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); animate() }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 typealias PlatformColor = NSColor
@@ -91,9 +92,10 @@ private struct MovingStrokeRepresentable: NSViewRepresentable {
 class PlatformLayerView: UIView {
     override init(frame: CGRect) { super.init(frame: frame); isUserInteractionEnabled = false; backgroundColor = .clear }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    func animate() {}
     var hostLayer: CALayer { layer }
     override func layoutSubviews() { super.layoutSubviews(); (self as? MovingStrokeView)?.layoutShape() }
-    override func didMoveToWindow() { super.didMoveToWindow(); (self as? MovingStrokeView)?.animate() }
+    override func didMoveToWindow() { super.didMoveToWindow(); animate() }
 }
 typealias PlatformColor = UIColor
 private struct MovingStrokeRepresentable: UIViewRepresentable {

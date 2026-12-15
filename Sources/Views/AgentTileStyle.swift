@@ -1,4 +1,5 @@
 import SwiftUI
+import QuartzCore
 
 /// Every agent tile is the same size so a row of them reads as a grid
 /// (Paul, 2026-10-11). Containers use `width` to lay them out.
@@ -27,11 +28,16 @@ enum AgentTile {
 struct AgentTileStyle: ButtonStyle {
     let pubkey: String
     var name = ""
-    var selected = false
+    var selected: Bool?
     var working = false
     var ring: TileRing?
+    var accessibilityValue: String {
+        let selection = selected.map { $0 ? "Selected" : "Not selected" }
+        return [selection, working ? "Working" : nil, ring?.label].compactMap { $0 }.joined(separator: ", ")
+    }
+
     func makeBody(configuration: Configuration) -> some View {
-        AgentTileBody(pubkey: pubkey, name: name, selected: selected, working: working, ring: ring, pressed: configuration.isPressed) {
+        AgentTileBody(pubkey: pubkey, name: name, selected: selected == true, working: working, ring: ring, pressed: configuration.isPressed) {
             configuration.label
         }
     }
@@ -62,24 +68,21 @@ private struct AgentTileBody<Label: View>: View {
         #endif
     }
     private var isWorking: Bool { working && enabled }
-    // The working spinner takes the ring's place while the agent works.
-    private var quota: TileRing? { working ? nil : ring }
-    private var blocked: Bool { if case .blocked = quota { return true } else { return false } }
+    private var blocked: Bool { if case .blocked = ring { return true } else { return false } }
     private var initial: String { name.first.map { String($0).uppercased() } ?? "" }
 
     var body: some View {
         HStack(spacing: 8) {
             ZStack {
                 Circle().fill(color(saturation: 0.65, lightness: 0.42)).opacity(blocked ? 0.45 : 1)
+                if isWorking { AgentWorkingGlow(size: badgeSize) }
                 Text(initial).font(.system(size: badgeSize * 0.48, weight: .bold)).foregroundStyle(.white.opacity(blocked ? 0.45 : 1))
-                if isWorking { AgentWorkingRing(color: accent).padding(-4) }
-                else if let quota { AgentQuotaRing(ring: quota, color: accent).padding(-4) }
+                if let ring { AgentQuotaRing(ring: ring, color: accent).padding(-4) }
             }
             .frame(width: badgeSize, height: badgeSize)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 label().lineLimit(1).minimumScaleFactor(0.75)
-                // Paul (2026-10-11): activity reads as a spinning ring and a word, not a glow.
                 if isWorking {
                     Text("working").hiveFont(.caption2).foregroundStyle(accent).accessibilityHidden(true)
                 }
@@ -97,7 +100,7 @@ private struct AgentTileBody<Label: View>: View {
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .opacity(enabled ? (pressed ? 0.75 : 1) : 0.5)
         .scaleEffect(focused ? 1.06 : 1)
-        .modifier(QuotaHelp(label: quota?.label))
+        .modifier(QuotaHelp(label: ring?.label))
     }
 }
 
@@ -119,8 +122,7 @@ private struct QuotaHelp: ViewModifier {
     }
 }
 
-/// Idle, the ring fills with the pool's quota used in the agent's own colour,
-/// like the working spinner (Paul, 2026-12-13/14); red while the pool is blocked.
+/// The ring shows quota used even during activity. Blocked pools stay red.
 /// A white tick marks how far through the window we are, like the Quota
 /// Monitor bars: fill short of the tick means spare quota.
 private struct AgentQuotaRing: View {
@@ -161,20 +163,68 @@ private struct PaceTick: View {
     }
 }
 
-/// A short arc running round the agent's badge; Reduce Motion keeps a full ring.
-private struct AgentWorkingRing: View {
-    let color: Color
+/// Animate just the gradient layer. A SwiftUI pulse can redraw the grid every frame.
+private struct AgentWorkingGlow {
+    let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        ZStack {
-            Circle().stroke(color.opacity(0.25), lineWidth: 3)
-            if reduceMotion {
-                Circle().stroke(color, lineWidth: 3)
-            } else {
-                // Spins in Core Animation; no per-frame app CPU (2026-10-12).
-                MovingStroke(path: { Circle().path(in: $0) }, color: color, lineWidth: 3, trim: 0.3, motion: .spin(period: 1))
-            }
+
+    private func update(_ view: AgentGlowView) {
+        view.update(size: size, steady: reduceMotion)
+    }
+}
+
+#if os(macOS)
+extension AgentWorkingGlow: NSViewRepresentable {
+    func makeNSView(context: Context) -> AgentGlowView { AgentGlowView(frame: .zero) }
+    func updateNSView(_ view: AgentGlowView, context: Context) { update(view) }
+}
+#else
+extension AgentWorkingGlow: UIViewRepresentable {
+    func makeUIView(context: Context) -> AgentGlowView { AgentGlowView(frame: .zero) }
+    func updateUIView(_ view: AgentGlowView, context: Context) { update(view) }
+}
+#endif
+
+private final class AgentGlowView: PlatformLayerView {
+    private let glow = CAGradientLayer()
+    private var steady = true
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        glow.type = .radial
+        glow.startPoint = CGPoint(x: 0.5, y: 0.5)
+        glow.endPoint = CGPoint(x: 1, y: 1)
+        glow.colors = [CGColor(gray: 1, alpha: 0), CGColor(gray: 1, alpha: 0.85)]
+        glow.locations = [0.48, 1]
+        glow.masksToBounds = true
+        hostLayer.addSublayer(glow)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func update(size: CGFloat, steady: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glow.frame = CGRect(x: 0, y: 0, width: size, height: size)
+        glow.cornerRadius = size / 2
+        CATransaction.commit()
+        self.steady = steady
+        animate()
+    }
+
+    override func animate() {
+        if steady {
+            glow.removeAnimation(forKey: "pulse")
+            return
         }
+        guard glow.animation(forKey: "pulse") == nil else { return }
+        let pulse = CABasicAnimation(keyPath: "opacity")
+        pulse.fromValue = 0.35
+        pulse.toValue = 1
+        pulse.duration = 1.1
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        glow.add(pulse, forKey: "pulse")
     }
 }
 #endif
