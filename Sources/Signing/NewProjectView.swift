@@ -48,14 +48,16 @@ struct NewProjectView: View {
                         .accessibilityHint("Selects the standard agents for a new project")
                     }
                     ForEach(RecipientOrder.sorted(agents.filter { $0.archived != true }, pubkey: \.pubkey, title: \.title, uses: store.recipientUses)) { agent in
+                        let tile = AgentTileStyle(pubkey: agent.pubkey, name: agent.title, selected: draft.selected.contains(agent.pubkey),
+                                                  working: store.isWorking(pubkey: agent.pubkey), ring: store.agentRing(pubkey: agent.pubkey))
                         Button {
                             if draft.selected.contains(agent.pubkey) { draft.selected.remove(agent.pubkey) }
                             else { draft.selected.insert(agent.pubkey) }
                         } label: {
                             Text(agent.title)
                         }
-                        .buttonStyle(AgentTileStyle(pubkey: agent.pubkey, name: agent.title, selected: draft.selected.contains(agent.pubkey), working: store.isWorking(pubkey: agent.pubkey), ring: store.agentRing(pubkey: agent.pubkey)))
-                        .accessibilityValue(store.isWorking(pubkey: agent.pubkey) ? "Working" : store.agentRing(pubkey: agent.pubkey)?.label ?? "")
+                        .buttonStyle(tile)
+                        .accessibilityValue(tile.accessibilityValue)
                     }
                 }.disabled(busy || draft.event != nil)
                 Section {

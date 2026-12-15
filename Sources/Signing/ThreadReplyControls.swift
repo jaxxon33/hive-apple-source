@@ -57,13 +57,15 @@ struct ThreadReplyControls: View {
 
     private var tiles: some View {
         ForEach(members) { member in
+            let tile = AgentTileStyle(pubkey: member.pubkey, name: member.title,
+                                      working: store.isWorking(rootId: thread.rootId, pubkey: member.pubkey), ring: store.agentRing(pubkey: member.pubkey))
             Button { replyRequest.wrappedValue = ThreadReplyRequest(recipient: member) } label: {
                 Text(member.title)
             }
             .accessibilityIdentifier("recipient-\(member.pubkey)")
-            .accessibilityValue(store.isWorking(rootId: thread.rootId, pubkey: member.pubkey) ? "Working" : store.agentRing(pubkey: member.pubkey)?.label ?? "")
+            .accessibilityValue(tile.accessibilityValue)
             .hiveFont(.callout)
-            .buttonStyle(AgentTileStyle(pubkey: member.pubkey, name: member.title, working: store.isWorking(rootId: thread.rootId, pubkey: member.pubkey), ring: store.agentRing(pubkey: member.pubkey)))
+            .buttonStyle(tile)
         }
     }
 }

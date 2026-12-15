@@ -36,11 +36,12 @@ final class WorkingUITests: XCTestCase {
         #endif
         let agent = app.buttons["recipient-" + String(repeating: "0", count: 64)]
         XCTAssertTrue(agent.waitForExistence(timeout: 10))
-        XCTAssertEqual(agent.value as? String, "Working")
+        let quota = "Fixture pool: 28% used"
+        XCTAssertTrue(wait { (agent.value as? String)?.hasPrefix("Working, " + quota) == true })
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "Thread agent working"; attachment.lifetime = .keepAlways; add(attachment)
         _ = try await URLSession.shared.data(from: URL(string: base + "/test/working/off")!)
-        XCTAssertTrue(wait { agent.value as? String != "Working" })
+        XCTAssertTrue(wait { (agent.value as? String)?.hasPrefix(quota) == true })
     }
     private func wait(_ condition: @escaping () -> Bool) -> Bool {
         let predicate = NSPredicate { _, _ in condition() }

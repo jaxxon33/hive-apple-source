@@ -27,11 +27,16 @@ enum AgentTile {
 struct AgentTileStyle: ButtonStyle {
     let pubkey: String
     var name = ""
-    var selected = false
+    var selected: Bool?
     var working = false
     var ring: TileRing?
+    var accessibilityValue: String {
+        let selection = selected.map { $0 ? "Selected" : "Not selected" }
+        return [selection, working ? "Working" : nil, ring?.label].compactMap { $0 }.joined(separator: ", ")
+    }
+
     func makeBody(configuration: Configuration) -> some View {
-        AgentTileBody(pubkey: pubkey, name: name, selected: selected, working: working, ring: ring, pressed: configuration.isPressed) {
+        AgentTileBody(pubkey: pubkey, name: name, selected: selected == true, working: working, ring: ring, pressed: configuration.isPressed) {
             configuration.label
         }
     }
@@ -62,24 +67,21 @@ private struct AgentTileBody<Label: View>: View {
         #endif
     }
     private var isWorking: Bool { working && enabled }
-    // The working spinner takes the ring's place while the agent works.
-    private var quota: TileRing? { working ? nil : ring }
-    private var blocked: Bool { if case .blocked = quota { return true } else { return false } }
+    private var blocked: Bool { if case .blocked = ring { return true } else { return false } }
     private var initial: String { name.first.map { String($0).uppercased() } ?? "" }
 
     var body: some View {
         HStack(spacing: 8) {
             ZStack {
                 Circle().fill(color(saturation: 0.65, lightness: 0.42)).opacity(blocked ? 0.45 : 1)
+                if isWorking { AgentWorkingGlow(size: badgeSize) }
                 Text(initial).font(.system(size: badgeSize * 0.48, weight: .bold)).foregroundStyle(.white.opacity(blocked ? 0.45 : 1))
-                if isWorking { AgentWorkingRing(color: accent).padding(-4) }
-                else if let quota { AgentQuotaRing(ring: quota, color: accent).padding(-4) }
+                if let ring { AgentQuotaRing(ring: ring, color: accent).padding(-4) }
             }
             .frame(width: badgeSize, height: badgeSize)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 label().lineLimit(1).minimumScaleFactor(0.75)
-                // Paul (2026-10-11): activity reads as a spinning ring and a word, not a glow.
                 if isWorking {
                     Text("working").hiveFont(.caption2).foregroundStyle(accent).accessibilityHidden(true)
                 }
@@ -97,7 +99,7 @@ private struct AgentTileBody<Label: View>: View {
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .opacity(enabled ? (pressed ? 0.75 : 1) : 0.5)
         .scaleEffect(focused ? 1.06 : 1)
-        .modifier(QuotaHelp(label: quota?.label))
+        .modifier(QuotaHelp(label: ring?.label))
     }
 }
 
@@ -119,8 +121,7 @@ private struct QuotaHelp: ViewModifier {
     }
 }
 
-/// Idle, the ring fills with the pool's quota used in the agent's own colour,
-/// like the working spinner (Paul, 2026-12-13/14); red while the pool is blocked.
+/// The ring shows quota used even during activity. Blocked pools stay red.
 /// A white tick marks how far through the window we are, like the Quota
 /// Monitor bars: fill short of the tick means spare quota.
 private struct AgentQuotaRing: View {
@@ -161,19 +162,22 @@ private struct PaceTick: View {
     }
 }
 
-/// A short arc running round the agent's badge; Reduce Motion keeps a full ring.
-private struct AgentWorkingRing: View {
-    let color: Color
+/// Light the inside edge of the badge without moving the quota or the initial.
+private struct AgentWorkingGlow: View {
+    let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        ZStack {
-            Circle().stroke(color.opacity(0.25), lineWidth: 3)
-            if reduceMotion {
-                Circle().stroke(color, lineWidth: 3)
-            } else {
-                // Spins in Core Animation; no per-frame app CPU (2026-10-12).
-                MovingStroke(path: { Circle().path(in: $0) }, color: color, lineWidth: 3, trim: 0.3, motion: .spin(period: 1))
-            }
+        let glow = Circle().fill(.radialGradient(
+            colors: [.clear, .white.opacity(0.85)], center: .center,
+            startRadius: size * 0.24, endRadius: size * 0.5
+        ))
+        if reduceMotion {
+            glow
+        } else {
+            glow.phaseAnimator([false, true]) { view, bright in
+                view.opacity(bright ? 1 : 0.35)
+            } animation: { _ in .easeInOut(duration: 1.1) }
         }
     }
 }
