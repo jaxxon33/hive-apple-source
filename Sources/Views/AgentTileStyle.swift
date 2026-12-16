@@ -143,15 +143,15 @@ private struct AgentQuotaRing: View {
     }
 }
 
-/// White with a dark edge so it shows on any fill. It runs from just inside the
-/// ring to the ring's outer edge, never past it (Paul, 2026-12-14).
+/// White with a dark edge so it shows on any fill. It crosses the ring and
+/// sticks out past both edges (Paul, 2026-12-16).
 private struct PaceTick: View {
     let fraction: Double
     var body: some View {
         GeometryReader { geometry in
             let radius = min(geometry.size.width, geometry.size.height) / 2
-            let outer = radius + 1.5 // the 3-pt ring's outer edge
-            let length: CGFloat = 6
+            let outer = radius + 1.5 + 2 // 2 pt past the 3-pt ring's outer edge
+            let length: CGFloat = 8
             Rectangle().fill(Color.white)
                 .frame(width: 2, height: length)
                 .overlay(Rectangle().stroke(Color.black.opacity(0.8), lineWidth: 0.75))
