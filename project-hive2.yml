@@ -243,7 +243,7 @@ targets:
   Hive2TVUITests:
     type: bundle.ui-testing
     platform: tvOS
-    sources: [Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/ReaderTests.swift, Tests/SettleReaderTests.swift, Tests/ScreenshotTests.swift, Tests/TVComposerTests.swift, Tests/WorkingUITests.swift, Tests/DesktopUITests.swift]
+    sources: [Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/TVCarouselTests.swift, Tests/ReaderTests.swift, Tests/SettleReaderTests.swift, Tests/ScreenshotTests.swift, Tests/TVComposerTests.swift, Tests/WorkingUITests.swift, Tests/DesktopUITests.swift]
     dependencies:
       - target: Hive2TV
     settings:
@@ -256,7 +256,7 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     deploymentTarget: "17.0"
-    sources: [Tests/HostedProviderUITests.swift, Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/DesktopUITests.swift, Tests/WorkingUITests.swift, Tests/SearchSnoozeUITests.swift, Tests/BubbleHeaderTests.swift, Tests/GridTests.swift, Tests/RecentGridTests.swift, Tests/TelemetryTests.swift, Tests/ComposerTests.swift, Tests/QuotaTests.swift, Tests/SettleReaderTests.swift, Tests/ReadingProgressTests.swift, Tests/ProgressCardsTests.swift, Sources/Models/ProgressCards.swift, Tests/ApprovalCardsTests.swift, Sources/Models/ApprovalCards.swift, Tests/ActivityOrderTests.swift, Tests/QuietProjectsTests.swift, Sources/Models/QuietProjects.swift, Tests/DeckScreenshotTests.swift, Tests/NextThreadTests.swift, Tests/PhotoPreviewTests.swift, Tests/FlatHexGridTests.swift, Sources/Views/FlatHexGridLayout.swift, Sources/Models/ActivityOrder.swift, Tests/MessageImagesTests.swift, Sources/Models/MessageImages.swift, Sources/Models/ThreadReadingProgress.swift, Sources/Models/ThreadOpenPosition.swift, Sources/Models/Telemetry.swift, Sources/Models/Triage.swift, Tests/RoutineProposalUITests.swift]
+    sources: [Tests/HostedProviderUITests.swift, Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/DesktopUITests.swift, Tests/WorkingUITests.swift, Tests/SearchSnoozeUITests.swift, Tests/BubbleHeaderTests.swift, Tests/TelemetryTests.swift, Tests/ComposerTests.swift, Tests/QuotaTests.swift, Tests/SettleReaderTests.swift, Tests/ReadingProgressTests.swift, Tests/ProgressCardsTests.swift, Sources/Models/ProgressCards.swift, Tests/ApprovalCardsTests.swift, Sources/Models/ApprovalCards.swift, Tests/ActivityOrderTests.swift, Tests/QuietProjectsTests.swift, Sources/Models/QuietProjects.swift, Tests/DeckScreenshotTests.swift, Tests/NextThreadTests.swift, Tests/PhotoPreviewTests.swift, Tests/CarouselUITests.swift, Tests/ProjectCarouselTests.swift, Sources/Models/ProjectCarousel.swift, Sources/Models/ActivityOrder.swift, Tests/MessageImagesTests.swift, Sources/Models/MessageImages.swift, Sources/Models/ThreadReadingProgress.swift, Sources/Models/ThreadOpenPosition.swift, Sources/Models/Telemetry.swift, Sources/Models/Triage.swift, Tests/RoutineProposalUITests.swift]
     dependencies:
       - target: Hive2Pad
     settings:
@@ -282,7 +282,7 @@ targets:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "14.0"
-    sources: [Sources/Models/Triage.swift, Sources/Services/ServerAddress.swift, Sources/Models/HostedProviderDraft.swift, Tests/ScheduledJobTests.swift, Sources/Models/ScheduledJob.swift, Tests/RoutineTests.swift, Sources/Models/Routine.swift, Tests/RoutineProposalTests.swift, Sources/Models/RoutineProposal.swift, Tests/DesktopTests.swift, Sources/Models/Desktop.swift, Sources/Models/DesktopControlAddress.swift, Tests/AgentColourTests.swift, Sources/Models/AgentColour.swift, Tests/AttentionStateTests.swift, Sources/Models/AttentionState.swift,Tests/ShareContentTests.swift, Sources/Sharing/ShareContent.swift, Tests/ChatToolsTests.swift, Sources/Models/ChatTools.swift, Tests/SigningTests.swift, Tests/screenshot-fixture.png, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift, Sources/Signing/TVPosting.swift, Tests/WorkingActivityTests.swift, Sources/Models/WorkingActivity.swift, Tests/TVPostingPermissionTests.swift, Tests/RecipientOrderTests.swift, Sources/Models/RecipientOrder.swift, Tests/SearchOrderTests.swift, Tests/HexTextTests.swift, Sources/Views/HexText.swift]
+    sources: [Sources/Models/Triage.swift, Sources/Services/ServerAddress.swift, Sources/Models/HostedProviderDraft.swift, Tests/ScheduledJobTests.swift, Sources/Models/ScheduledJob.swift, Tests/RoutineTests.swift, Sources/Models/Routine.swift, Tests/RoutineProposalTests.swift, Sources/Models/RoutineProposal.swift, Tests/DesktopTests.swift, Sources/Models/Desktop.swift, Sources/Models/DesktopControlAddress.swift, Tests/AgentColourTests.swift, Sources/Models/AgentColour.swift, Tests/AttentionStateTests.swift, Sources/Models/AttentionState.swift,Tests/ShareContentTests.swift, Sources/Sharing/ShareContent.swift, Tests/ChatToolsTests.swift, Sources/Models/ChatTools.swift, Tests/SigningTests.swift, Tests/screenshot-fixture.png, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift, Sources/Signing/TVPosting.swift, Tests/WorkingActivityTests.swift, Sources/Models/WorkingActivity.swift, Tests/TVPostingPermissionTests.swift, Tests/RecipientOrderTests.swift, Sources/Models/RecipientOrder.swift, Tests/SearchOrderTests.swift]
     dependencies:
       - package: P256K
     settings:
@@ -326,7 +326,7 @@ targets:
       - path: ShareExtension/ShareViewController.swift
       - path: Sources/Views/AgentTileStyle.swift
       - path: Sources/Views/HiveAppearance.swift
-      - path: Sources/Views/MovingStroke.swift
+      - path: Sources/Views/PlatformLayerView.swift
       - path: Sources/Views/HiveFont.swift
       - path: Sources/Sharing
       - path: Sources/Models
@@ -387,7 +387,7 @@ targets:
       - path: ShareExtension/ShareViewController.swift
       - path: Sources/Views/AgentTileStyle.swift
       - path: Sources/Views/HiveAppearance.swift
-      - path: Sources/Views/MovingStroke.swift
+      - path: Sources/Views/PlatformLayerView.swift
       - path: Sources/Views/HiveFont.swift
       - path: Sources/Sharing
       - path: Sources/Models

@@ -78,13 +78,13 @@ final class DesktopUITests: XCTestCase {
         // XCTest's default hittability can reject a clipped centre even when
         // the visible click target below opens the screen successfully.
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            let visible = tile.frame.intersection(app.scrollViews["hive-grid"].frame)
+            let visible = tile.frame.intersection(app.windows.firstMatch.frame)
             return tile.isEnabled && !visible.isNull && visible.width > 2 && visible.height > 2
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed, "desktop-tile needs an enabled, visible click target")
         // The short-window fixture can clip the tile's centre. Click the
-        // visible part of the hex rather than XCTest's default centre point.
-        let visible = tile.frame.intersection(app.scrollViews["hive-grid"].frame)
+        // visible part of the button rather than XCTest's default centre point.
+        let visible = tile.frame.intersection(app.windows.firstMatch.frame)
         guard !visible.isNull, visible.width > 2, visible.height > 2 else {
             XCTFail("Desktop tile has no visible click target")
             return

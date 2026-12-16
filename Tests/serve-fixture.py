@@ -34,12 +34,32 @@ recent_fixture = bool(os.getenv("HIVE_FIXTURE_RECENT"))
 if recent_fixture:
     older = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
     middle = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
-    channels = [dict(channels[0], channelId="alpha", channelName="Alpha", lastAt=older),
-                dict(channels[1], channelId="zulu", channelName="Zulu", channelType="dm", lastAt=now)]
-    recent_threads = [dict(thread, rootId="new-root", channelId="zulu", rootAt=middle, lastAt=middle,
-                           rootSnippet="Newer root"),
-                      dict(thread, rootId="old-root", channelId="zulu", rootAt=older, lastAt=now,
-                           rootSnippet="Newest reply")]
+    # Five busy projects, one with nothing open and two that went quiet.
+    def ago(minutes):
+        return (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
+    def project(name, minutes, **extra):
+        return dict(channels[0], **dict(dict(channelId=name.lower().replace(" ", "-"), channelName=name, lastAt=ago(minutes)), **extra))
+    closed = dict(status="settled", counts=dict(needs_you=0, in_flight=0, snoozed=0, settled=4))
+    recent_threads = [dict(thread, rootId="new-root", channelId="zulu", channelName="Zulu", channelType="dm", rootAt=middle, lastAt=middle,
+                           rootSnippet="Newer root", lastSnippet="The second draft is ready to read.", reportKind="review"),
+                      dict(thread, rootId="old-root", channelId="zulu", channelName="Zulu", channelType="dm", rootAt=older, lastAt=now,
+                           rootSnippet="Newest reply", lastSnippet="Which of the two layouts do you want?")]
+    kinds = [dict(reportKind="question"), dict(reportKind="done"), dict(reportKind="review"),
+             dict(status="in_flight", reportKind=None), dict(reportKind=None),
+             dict(status="in_flight", reportKind=None, waiting=dict(since=older, due=middle, overdue=True, source="report"))]
+    titles = ["Pick a colour for the front door", "Backups finished without errors", "Review the garden watering plan before the weekend and say which beds to skip",
+              "Order new tyres", "Plan the school holiday trip", "Waiting on the parts supplier", "Fix the squeaky gate",
+              "Compare three quotes for the roof", "Tidy up the shared photo album", "Book the car service"]
+    for p, name in enumerate(["bravo", "charlie", "delta", "echo"]):
+        for i in range(10 if name == "delta" else 4):
+            at = ago(10 + 30 * p + 7 * i)
+            recent_threads.append({**thread, "rootId": f"{name}-{i}", "channelId": name, "channelName": name.capitalize(), "rootAt": at, "lastAt": at,
+                                   "title": titles[(i + 3 * p) % len(titles)], "lastLabel": ["Codex", "Helper", "You"][i % 3],
+                                   "lastSnippet": "Everything checked. Here is what I found and what is left to decide.", **kinds[(i + p) % len(kinds)]})
+    channels = [project("Alpha", 120, **closed), project("Zulu", 0, channelType="dm"), project("Bravo", 10), project("Charlie", 40),
+                project("Delta", 70), project("Echo", 100), project("Old one", 20000, **closed), project("Old two", 30000, **closed)]
+    recent_order = [dict(c) for c in channels]
+recent_moved = 0
 
 image_fixture = bool(os.getenv("HIVE_FIXTURE_IMAGES"))
 image_url = "https://relay.example/media/" + "a" * 64 + ".png"
@@ -176,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"{}")
 
     def do_GET(self):
-        global settled, working, archived_woken, snoozed, deck_extra, fail_next_snooze, delay_unanchored
+        global settled, working, archived_woken, snoozed, deck_extra, fail_next_snooze, delay_unanchored, channels, recent_moved
         if tools_fixture and self.path == "/api/setup/status":
             data = dict(mode="normal", claimed=True, ownerSource="config", installPubkey=None,
                         owner="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
@@ -203,14 +223,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers(); self.wfile.write(body); return
-        if self.path.startswith("/test/working/") and working_fixture:
+        if self.path.startswith("/test/activity") and recent_fixture:
+            # New activity in ?channel=; without one, back to the start.
+            moved = (parse_qs(urlparse(self.path).query).get("channel") or [None])[0]
+            channels = [dict(c, lastAt=ago(0)) if c["channelId"] == moved else c for c in recent_order]
+            recent_moved += 1
+            data = {}
+        elif self.path.startswith("/test/working/") and working_fixture:
             working = self.path.endswith("/on")
             data = {}
         elif self.path.startswith("/api/changes"):
             moment = datetime.now(timezone.utc)
             state = "1" if working_fixture and working else "0"
-            data = dict(cursor=state * 64, dataCursor="a" * 64,
-                        working=dict(generatedAt=moment.isoformat(), entries=[dict(channelId="channel-0", rootId="root", pubkey="0" * 64, expiresAt=(moment + timedelta(hours=1)).isoformat())] if state == "1" else []))
+            busy = [("channel-0", "root")] if state == "1" else [("zulu", "old-root"), ("bravo", "bravo-1")] if recent_fixture else []
+            data = dict(cursor=state * 64, dataCursor=f"{recent_moved:064x}",
+                        working=dict(generatedAt=moment.isoformat(), entries=[dict(channelId=c, rootId=r, pubkey="0" * 64, expiresAt=(moment + timedelta(hours=1)).isoformat()) for c, r in busy]))
             import time
             time.sleep(1)
         elif self.path.startswith("/api/search"):
