@@ -121,6 +121,15 @@ final class ZoomableImageViewTests: XCTestCase {
         XCTAssertTrue(view.isFitted)
     }
 
+    func testEscapeClosesTheWindowEvenWithoutKeyboardFocus() throws {
+        let window = try XCTUnwrap(open(wide).window)
+        let closing = CloseWatcher()
+        window.delegate = closing
+        window.makeFirstResponder(nil) // SwiftUI leaves the image window like this.
+        window.sendEvent(try key("\u{1b}", code: 53, modifiers: []))
+        XCTAssertEqual(closing.asked, 1)
+    }
+
     // MARK: - Helpers
 
     private func open(_ size: CGSize, resize: CGSize? = CGSize(width: 800, height: 600)) -> ZoomableImageView {
@@ -161,9 +170,9 @@ final class ZoomableImageViewTests: XCTestCase {
                                          eventNumber: 0, clickCount: clicks, pressure: 1))
     }
 
-    private func key(_ characters: String) throws -> NSEvent {
-        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0,
-                                       context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0))
+    private func key(_ characters: String, code: UInt16 = 0, modifiers: NSEvent.ModifierFlags = .command) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0,
+                                       context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
     }
 
     /// A numbered grid, so a crop or a flip shows in the attached screenshots.
@@ -196,6 +205,11 @@ final class ZoomableImageViewTests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+}
+
+private final class CloseWatcher: NSObject, NSWindowDelegate {
+    var asked = 0
+    func windowShouldClose(_ sender: NSWindow) -> Bool { asked += 1; return false }
 }
 
 /// Key without taking over the screen, so the tests also run on a locked Mac.

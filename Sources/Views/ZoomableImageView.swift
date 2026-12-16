@@ -87,8 +87,11 @@ final class ZoomableImageView: NSScrollView {
 
     /// Before the menu bar, where ⌘+ and ⌘− change the text size.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .option, .control])
-        guard modifiers == .command, window?.isKeyWindow == true else { return super.performKeyEquivalent(with: event) }
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard window?.isKeyWindow == true else { return super.performKeyEquivalent(with: event) }
+        // Escape comes through here too: SwiftUI takes the window's keyboard focus, so keyDown may never see it.
+        if modifiers.isEmpty, event.keyCode == 53 { window?.performClose(nil); return true }
+        guard modifiers.subtracting(.shift) == .command else { return super.performKeyEquivalent(with: event) }
         switch event.charactersIgnoringModifiers {
         case "+", "=": step(by: Self.stepFactor)
         case "-": step(by: 1 / Self.stepFactor)
