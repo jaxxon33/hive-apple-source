@@ -1,7 +1,7 @@
 #if HIVE2 && os(macOS)
 import SwiftUI
 
-/// A post image opened in its own window, so it resizes like any Mac window (Paul, 2026-12-16).
+/// A post image opened in its own window, so it resizes like any Mac window.
 struct ImageWindowRequest: Codable, Hashable {
     static let windowID = "post-image"
     let rootId: String

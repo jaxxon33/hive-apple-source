@@ -5,7 +5,7 @@ import XCTest
 /// The Mac image viewer in a real window, driven with real AppKit events.
 @MainActor
 final class ZoomableImageViewTests: XCTestCase {
-    /// The wide and tall images Paul reported (2026-12-16).
+    /// The shapes of the wide and tall images in the original report (2026-12-16).
     private let wide = CGSize(width: 1920, height: 1320)
     private let tall = CGSize(width: 585, height: 1266)
     private var windows: [NSWindow] = []
