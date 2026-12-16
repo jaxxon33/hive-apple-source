@@ -4,7 +4,7 @@ import GameController
 #endif
 
 /// Home's projects: whole columns side by side, or on a phone one project at a time with tabs
-/// and a swipe (Paul, 2026-12-16, replacing the hexagons). Threads open straight from here.
+/// and a swipe (2026-12-16, replacing the hexagons). Threads open straight from here.
 struct ProjectCarouselView: View {
     @EnvironmentObject private var store: HiveStore
     @Environment(\.hiveTextScale) private var textScale
@@ -335,7 +335,7 @@ private struct ProjectColumn: View {
     }
 }
 
-/// How many threads need Paul, how many are old, and whether an agent is working.
+/// How many threads need the owner, how many are old, and whether an agent is working.
 struct ProjectCounts: View {
     @EnvironmentObject private var store: HiveStore
     let channel: TriageChannel

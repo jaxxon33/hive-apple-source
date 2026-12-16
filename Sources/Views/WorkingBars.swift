@@ -1,7 +1,7 @@
 import SwiftUI
 import QuartzCore
 
-/// Three moving bars: an agent is working here. Paul (2026-10-09) found a quiet pulse too
+/// Three moving bars: an agent is working here. In use (2026-10-09) a quiet pulse was too
 /// subtle, so a working card also gets a glowing border (ThreadCardStyle).
 struct WorkingBars: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -20,7 +20,7 @@ struct WorkingBars: View {
 }
 
 /// The motion runs in Core Animation. SwiftUI repeatForever animations re-render the view 60
-/// times a second; a few of them kept the Mac app near 40% CPU (Paul, 2026-10-12).
+/// times a second; a few of them kept the Mac app near 40% CPU (2026-10-12).
 private struct WorkingBarsLayer {
     let steady: Bool
     let scheme: ColorScheme
