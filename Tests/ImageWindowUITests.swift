@@ -27,9 +27,16 @@ final class ImageWindowUITests: XCTestCase {
         XCTAssertEqual(viewer.scrollBars.count, 0)
         attach(app, "Mac image fitted")
 
+        let fit = app.buttons["image-fit"].firstMatch
+        XCTAssertFalse(fit.isEnabled)
         app.buttons["image-zoom-in"].firstMatch.click()
         XCTAssertFalse(value(viewer).hasPrefix("Fitted"), value(viewer))
         attach(app, "Mac image zoomed")
+        XCTAssertTrue(fit.isEnabled)
+        fit.click()
+        XCTAssertTrue(value(viewer).hasPrefix("Fitted"), value(viewer))
+        app.buttons["image-zoom-in"].firstMatch.click()
+        XCTAssertFalse(value(viewer).hasPrefix("Fitted"), value(viewer))
         app.typeKey("0", modifierFlags: .command)
         XCTAssertTrue(value(viewer).hasPrefix("Fitted"), value(viewer))
 

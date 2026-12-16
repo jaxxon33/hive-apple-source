@@ -182,6 +182,7 @@
 		3E57918863DC30F5A481C758 /* RoutineProposalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05939A5E240B1CC3F688305 /* RoutineProposalTests.swift */; };
 		3E5C5E0DFEE6E1043DF4EBD8 /* JobsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 308865F9DA42A0A5654BC5CB /* JobsScreen.swift */; };
 		3E61465F9B96C998FB92FD21 /* ServerAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD778024B512762F22047C9E /* ServerAddress.swift */; };
+		3FE2545D07F57A5D2B0B34D4 /* ImageWindowHostedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3548C916FD55FE95C8AE6EF /* ImageWindowHostedTests.swift */; };
 		40848728798B28B18871D913 /* ChatTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F4AFAD360D510CEA13BB73F /* ChatTools.swift */; };
 		40CBACEA8A45D2B1205EC70E /* RoutineProposal.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC2D3991FC5871E068CE2467 /* RoutineProposal.swift */; };
 		411323F36DF900A335EE0B32 /* HexText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04ACB0714901E8BE82DA5314 /* HexText.swift */; };
@@ -830,6 +831,13 @@
 			remoteGlobalIDString = 2A50EAC8A8698CB7246B81B4;
 			remoteInfo = Hive2SharePad;
 		};
+		F1E94EDEB7DA6975CCE1D327 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F4F54E40016B6C3565C016B9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 907900E5B0F87FAA7D1BC292;
+			remoteInfo = Hive2MacUITestHost;
+		};
 		F336E8987A90D001518D8CCB /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = F4F54E40016B6C3565C016B9 /* Project object */;
@@ -933,6 +941,7 @@
 		31D5FE5BB198CCB585F908A5 /* Hive2WidgetPad.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = Hive2WidgetPad.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		346CFBFC85E19E688AADF9D1 /* WrapLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WrapLayout.swift; sourceTree = "<group>"; };
 		381DCCE9CAD472C4DC3CAF60 /* TVPostingSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPostingSettingsView.swift; sourceTree = "<group>"; };
+		3AC4C345ACCBE75A89566C88 /* Hive2MacHostedTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Hive2MacHostedTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3AE2CB98F642FC997DDA072C /* HiveAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiveAppearance.swift; sourceTree = "<group>"; };
 		3B7C997E1258D54ED5321B1E /* PhotoPreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPreviewTests.swift; sourceTree = "<group>"; };
 		3D7365A6463A260FB2B7B9CE /* Hive2NeedsYouWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hive2NeedsYouWidget.swift; sourceTree = "<group>"; };
@@ -1061,6 +1070,7 @@
 		F110FB92E7BACD56C9F7F686 /* HiveTVApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiveTVApp.swift; sourceTree = "<group>"; };
 		F289AB19591C8CF40CF593C9 /* TVComposerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVComposerTests.swift; sourceTree = "<group>"; };
 		F2F2D1248CF639ACACD5DD71 /* WatchFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchFixture.swift; sourceTree = "<group>"; };
+		F3548C916FD55FE95C8AE6EF /* ImageWindowHostedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageWindowHostedTests.swift; sourceTree = "<group>"; };
 		F39F26FD66A071374FFE3C21 /* Hive2SigningTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = Hive2SigningTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F6681CBE9AA149BC5B3B1FDC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F7E645AD543885E0ED495390 /* QuietProjectsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuietProjectsTests.swift; sourceTree = "<group>"; };
@@ -1357,6 +1367,7 @@
 				E41B224D0B10400E26496E3A /* GridTests.swift */,
 				70C71EE1824A48DC9E6A1E97 /* HexTextTests.swift */,
 				4C62551410F3146A0DE3ABB7 /* HostedProviderUITests.swift */,
+				F3548C916FD55FE95C8AE6EF /* ImageWindowHostedTests.swift */,
 				9579F495202550378D92970C /* ImageWindowUITests.swift */,
 				1AA551B5BF146E191ADFDB56 /* JobsUITests.swift */,
 				4DCAB27ECC9F7EAABDCD66B7 /* MarkdownBlocksTests.swift */,
@@ -1406,6 +1417,7 @@
 			isa = PBXGroup;
 			children = (
 				FDBC3CA1185F7870E0216DF3 /* Hive2Mac.app */,
+				3AC4C345ACCBE75A89566C88 /* Hive2MacHostedTests.xctest */,
 				5E172F746EA501F69AB3D01B /* Hive2MacSigningTests.xctest */,
 				93C542F85AF94E97FEBF0075 /* Hive2MacUITestHost.app */,
 				661A9F3295AC943998C4ECB6 /* Hive2MacUITests.xctest */,
@@ -1580,6 +1592,24 @@
 			productName = Hive2WatchUITests;
 			productReference = C691DC004FA55566BFAF6460 /* Hive2WatchUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		260DD95B614794B3EE3287B6 /* Hive2MacHostedTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5F1B8480A55BAB7BE5C23FC6 /* Build configuration list for PBXNativeTarget "Hive2MacHostedTests" */;
+			buildPhases = (
+				4CD7445753D9563C6D235539 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D4F373932D2FB4BA966E7A72 /* PBXTargetDependency */,
+			);
+			name = Hive2MacHostedTests;
+			packageProductDependencies = (
+			);
+			productName = Hive2MacHostedTests;
+			productReference = 3AC4C345ACCBE75A89566C88 /* Hive2MacHostedTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		2A50EAC8A8698CB7246B81B4 /* Hive2SharePad */ = {
 			isa = PBXNativeTarget;
@@ -1896,6 +1926,10 @@
 					197844D04A466562C195A970 = {
 						TestTargetID = CB590B0F35C307340517B8F9;
 					};
+					260DD95B614794B3EE3287B6 = {
+						DevelopmentTeam = 3H4XLSNGXX;
+						ProvisioningStyle = Automatic;
+					};
 					2A50EAC8A8698CB7246B81B4 = {
 						DevelopmentTeam = 3H4XLSNGXX;
 						ProvisioningStyle = Automatic;
@@ -1972,6 +2006,7 @@
 				A118524476D668BD5D04A672 /* Hive2SigningTests */,
 				4F8DCD54103E887D8BE18B5E /* Hive2MacSigningTests */,
 				0B540445EC2EABF7549C92D3 /* Hive2MacUITests */,
+				260DD95B614794B3EE3287B6 /* Hive2MacHostedTests */,
 				E6C2477DE5F514835C0197EE /* Hive2TVSigningTests */,
 				2A50EAC8A8698CB7246B81B4 /* Hive2SharePad */,
 				A2B255E9D0D6B9776F549E80 /* Hive2WidgetPad */,
@@ -2445,6 +2480,14 @@
 				2CD64E8A7C893A063C04BF61 /* ThreadReadingProgress.swift in Sources */,
 				9AC0ED95380D807F7E94D9F8 /* Triage.swift in Sources */,
 				F06160B74E5B2071E2B31633 /* WorkingActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4CD7445753D9563C6D235539 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3FE2545D07F57A5D2B0B34D4 /* ImageWindowHostedTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2964,6 +3007,11 @@
 			target = CB590B0F35C307340517B8F9 /* Hive2Watch */;
 			targetProxy = 3450A93AC7C058957D71F057 /* PBXContainerItemProxy */;
 		};
+		D4F373932D2FB4BA966E7A72 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 907900E5B0F87FAA7D1BC292 /* Hive2MacUITestHost */;
+			targetProxy = F1E94EDEB7DA6975CCE1D327 /* PBXContainerItemProxy */;
+		};
 		E90AC1AA005E2DAEB2F6BFAD /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 2A50EAC8A8698CB7246B81B4 /* Hive2SharePad */;
@@ -3322,6 +3370,28 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) HIVE2 HIVE_UI_TEST";
 				SWIFT_VERSION = 5.9;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		5CCACF9D9595883A140D406F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = 3H4XLSNGXX;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = au.net.x.hive2mac.hostedtests;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) HIVE2 HIVE_UI_TEST";
+				SWIFT_VERSION = 5.9;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Hive2MacUITestHost.app/Contents/MacOS/Hive2MacUITestHost";
 			};
 			name = Release;
 		};
@@ -3831,6 +3901,28 @@
 			};
 			name = Debug;
 		};
+		FAE8BBAF2780D0E0434949DC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = 3H4XLSNGXX;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = au.net.x.hive2mac.hostedtests;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) HIVE2 HIVE_UI_TEST";
+				SWIFT_VERSION = 5.9;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Hive2MacUITestHost.app/Contents/MacOS/Hive2MacUITestHost";
+			};
+			name = Debug;
+		};
 		FBFA8C6683B68D5C1889D573 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -3978,6 +4070,15 @@
 			buildConfigurations = (
 				E76D3667805C49FC489224EE /* Debug */,
 				9640294B1644AE90E7A0B5D1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5F1B8480A55BAB7BE5C23FC6 /* Build configuration list for PBXNativeTarget "Hive2MacHostedTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FAE8BBAF2780D0E0434949DC /* Debug */,
+				5CCACF9D9595883A140D406F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

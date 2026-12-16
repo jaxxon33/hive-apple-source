@@ -22,7 +22,7 @@ struct MessageImageThumbnail: View {
 
     private func open() {
         #if os(macOS)
-        openWindow(id: ImageWindowRequest.windowID, value: ImageWindowRequest(rootId: rootId, url: url))
+        openWindow(id: ImageWindowRequest.windowID, value: ImageWindowRequest(rootId: rootId, url: url, store: store))
         #else
         showFull = true
         #endif
@@ -103,8 +103,11 @@ struct MessageImageThumbnail: View {
 
 /// The full-size bytes as a temporary file, so the share sheet keeps the original format.
 enum PhotoFile {
+    private static var folder: URL { FileManager.default.temporaryDirectory.appendingPathComponent("shared-photos", isDirectory: true) }
+
+    static func removeAll() { try? FileManager.default.removeItem(at: folder) }
+
     static func write(_ bytes: Data, for url: URL) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shared-photos", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let name = url.pathExtension.isEmpty ? url.lastPathComponent + ".jpg" : url.lastPathComponent
         let file = folder.appendingPathComponent(name)
@@ -115,11 +118,13 @@ enum PhotoFile {
 
 enum MessageImageLoader {
     /// Fetch and decode through hive-api. Older uploads have no thumbnail, so fall back to the original.
-    @MainActor static func load(from store: HiveStore, rootId: String, url: URL, thumbnail: Bool) async throws -> (image: CGImage, bytes: Data) {
+    /// `client` stays the same throughout: switching servers meanwhile must not send this post's image to the new one.
+    @MainActor static func load(from client: HiveClient, rootId: String, url: URL, thumbnail: Bool) async throws -> (image: CGImage, bytes: Data) {
         var bytes: Data
-        do { bytes = try await store.client.image(rootId: rootId, url: url, thumbnail: thumbnail) }
+        do { bytes = try await client.image(rootId: rootId, url: url, thumbnail: thumbnail) }
         catch let error as APIError where thumbnail && error.status == 404 {
-            bytes = try await store.client.image(rootId: rootId, url: url, thumbnail: false)
+            try Task.checkCancellation()
+            bytes = try await client.image(rootId: rootId, url: url, thumbnail: false)
         }
         try Task.checkCancellation()
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
@@ -163,7 +168,7 @@ private struct MessageImageContent: View {
         .task(id: "\(rootId)|\(url.absoluteString)|\(thumbnail)|\(store.baseURLString)") {
             image = nil; failure = nil
             do {
-                let loaded = try await MessageImageLoader.load(from: store, rootId: rootId, url: url, thumbnail: thumbnail)
+                let loaded = try await MessageImageLoader.load(from: store.client, rootId: rootId, url: url, thumbnail: thumbnail)
                 image = loaded.image
                 onLoaded?(loaded.bytes)
             } catch is CancellationError {

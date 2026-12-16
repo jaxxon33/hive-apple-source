@@ -306,6 +306,25 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.uitests
         CODE_SIGN_IDENTITY: "-"
 
+  # Inside the isolated Mac test app: its real windows, pairing and requests, also on a locked Mac.
+  Hive2MacHostedTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources: [Tests/ImageWindowHostedTests.swift]
+    dependencies:
+      - target: Hive2MacUITestHost
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2 HIVE_UI_TEST"
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.hostedtests
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Hive2MacUITestHost.app/Contents/MacOS/Hive2MacUITestHost"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
   Hive2TVSigningTests:
     type: bundle.unit-test
     platform: tvOS
@@ -485,6 +504,12 @@ schemes:
       environmentVariables:
         HIVE_TEST_BASE_URL: http://127.0.0.1:18762
       targets: [Hive2PhoneUITests, Hive2SigningTests]
+  Hive2MacUITestHost:
+    build:
+      targets:
+        Hive2MacUITestHost: all
+    test:
+      targets: [Hive2MacHostedTests]
   Hive2Mac:
     build:
       targets:
