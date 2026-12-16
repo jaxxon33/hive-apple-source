@@ -69,6 +69,17 @@ struct HiveTVApp: App {
             }
         }
         #endif
+        #if HIVE2 && os(macOS)
+        WindowGroup("Image", id: ImageWindowRequest.windowID, for: ImageWindowRequest.self) { $request in
+            if let request {
+                ImageWindow(request: request)
+                    .environmentObject(store)
+                    .preferredColorScheme(appearance.scheme)
+                    .hiveTextScale(CGFloat(textScale))
+            }
+        }
+        .commandsRemoved()
+        #endif
     }
 }
 
