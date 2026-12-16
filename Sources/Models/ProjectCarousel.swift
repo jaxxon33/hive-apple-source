@@ -33,6 +33,23 @@ enum ProjectCarousel {
     }
 }
 
+extension ProjectCarousel {
+    /// The first project to show so that the selected one is on screen, moving no further than needed.
+    static func firstShowing(selected: Int, first: Int, visible: Int) -> Int {
+        max(0, selected < first ? selected : max(first, selected - visible + 1))
+    }
+
+    /// The next project with a thread to select. A project can be empty while its agent is working.
+    static func nextWithThreads(_ counts: [Int], from: Int, direction: Int) -> Int? {
+        var index = from + direction
+        while counts.indices.contains(index) {
+            if counts[index] > 0 { return index }
+            index += direction
+        }
+        return nil
+    }
+}
+
 /// The word and symbol on a thread card. Its colour comes from the thread's tone.
 struct CardStatus: Equatable {
     let symbol: String

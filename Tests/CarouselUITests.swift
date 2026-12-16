@@ -123,6 +123,66 @@ final class CarouselUITests: XCTestCase {
         XCTAssertFalse(range.exists)
     }
 
+    @MainActor func testKeyboardSelectionStaysOnScreen() async throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .phone, "Arrow keys between columns need an iPad or a Mac.")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = launch()
+        let range = app.staticTexts["project-range"]
+        XCTAssertTrue(range.waitForExistence(timeout: 20))
+        func card(_ id: String) -> XCUIElement { app.buttons["thread-\(id)"] }
+        func press(_ key: XCUIKeyboardKey) { app.typeKey(key, modifierFlags: []); Thread.sleep(forTimeInterval: 0.4) }
+        press(.leftArrow) // Wakes the keyboard.
+        Thread.sleep(forTimeInterval: 2)
+        press(.downArrow)
+        XCTAssertTrue(wait { card("old-root").isSelected })
+
+        // The last column on screen, then a project from beyond it becomes the newest.
+        press(.rightArrow); press(.rightArrow)
+        XCTAssertTrue(wait { card("charlie-0").isSelected })
+        try await activity("?channel=echo")
+        XCTAssertTrue(wait { app.buttons["project-echo"].frame.minX < app.buttons["project-zulu"].frame.minX })
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(card("charlie-0").isSelected)
+        let lane = app.scrollViews["project-carousel"].frame.insetBy(dx: -1, dy: -1)
+        XCTAssertTrue(lane.contains(card("charlie-0").frame), "The selected card stays on screen")
+        attach(app, "iPad selection after new activity")
+
+        // Paged away by hand, nothing is selected and Return opens nothing.
+        try await activity("")
+        XCTAssertTrue(wait { app.buttons["project-zulu"].frame.minX < app.buttons["project-echo"].frame.minX })
+        if app.buttons["Previous projects"].isEnabled { app.buttons["Previous projects"].tap() }
+        XCTAssertTrue(wait { range.label.hasPrefix("1–") })
+        press(.downArrow)
+        if !card("old-root").isSelected { press(.leftArrow); press(.leftArrow) }
+        XCTAssertTrue(wait { card("old-root").isSelected || card("new-root").isSelected })
+        app.buttons["Next projects"].tap()
+        XCTAssertTrue(wait { range.label.hasSuffix("5 of 5") })
+        app.typeKey("\n", modifierFlags: [])
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(range.exists, "Return must not open a thread that is off screen")
+        app.buttons["Previous projects"].tap()
+        XCTAssertTrue(wait { range.label.hasPrefix("1–") })
+        XCTAssertFalse(card("old-root").isSelected || card("new-root").isSelected, "Nothing is still selected")
+
+        // Bravo's agent is working and nothing is open there: the arrows cross it.
+        try await activity("?empty=bravo")
+        XCTAssertTrue(wait { !card("bravo-0").exists && app.buttons["project-bravo"].exists })
+        press(.downArrow)
+        XCTAssertTrue(wait { card("old-root").isSelected })
+        press(.rightArrow)
+        XCTAssertTrue(wait { card("charlie-0").isSelected }, "Right crosses the empty project")
+        press(.leftArrow)
+        XCTAssertTrue(wait { card("old-root").isSelected }, "Left crosses back")
+        app.typeKey("\n", modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["Codex"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(range.exists)
+    }
+
+    private func activity(_ query: String) async throws {
+        _ = try await URLSession.shared.data(from: URL(string: base + "/test/activity" + query)!)
+    }
+
     @MainActor private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-baseURL", base]

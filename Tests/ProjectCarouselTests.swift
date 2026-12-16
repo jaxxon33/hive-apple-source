@@ -32,6 +32,19 @@ final class ProjectCarouselTests: XCTestCase {
         XCTAssertNil(lead(["a"], [], "a"))
     }
 
+    func testTheSelectedProjectStaysOnScreen() {
+        XCTAssertEqual(ProjectCarousel.firstShowing(selected: 3, first: 0, visible: 4), 0)
+        XCTAssertEqual(ProjectCarousel.firstShowing(selected: 4, first: 0, visible: 4), 1)
+        XCTAssertEqual(ProjectCarousel.firstShowing(selected: 1, first: 2, visible: 4), 1)
+    }
+
+    func testArrowsSkipProjectsWithNothingToSelect() {
+        XCTAssertEqual(ProjectCarousel.nextWithThreads([2, 0, 0, 1], from: 0, direction: 1), 3)
+        XCTAssertEqual(ProjectCarousel.nextWithThreads([2, 0, 0, 1], from: 3, direction: -1), 0)
+        XCTAssertEqual(ProjectCarousel.nextWithThreads([0, 0, 1], from: -1, direction: 1), 2)
+        XCTAssertNil(ProjectCarousel.nextWithThreads([2, 0], from: 0, direction: 1))
+    }
+
     func testCardsSayWhatTheThreadNeeds() {
         let now = Dates.parse("2026-12-16T10:00:00Z")!
         func label(_ status: String, report: String? = nil, followUp: String? = nil, overdue: Bool = false) throws -> String {

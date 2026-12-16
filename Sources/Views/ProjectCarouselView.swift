@@ -18,6 +18,8 @@ struct ProjectCarouselView: View {
     /// The card the arrow keys are on.
     @State private var cursor: String?
     #if !os(tvOS)
+    /// That card is within its column's visible part.
+    @State private var cursorSeen = false
     @FocusState private var keys: Bool
     /// Goes up when a hardware keyboard connects.
     @State private var keyboards = 0
@@ -52,8 +54,19 @@ struct ProjectCarouselView: View {
         }
         .onChange(of: ids, initial: true) { old, new in
             lead = ProjectCarousel.lead(before: old, after: new, lead: lead, followStart: !single)
+            #if !os(tvOS)
+            keepCursorShowing(home.open, columns: columns)
+            #endif
         }
         #if !os(tvOS)
+        .onChange(of: columns) { _, columns in keepCursorShowing(home.open, columns: columns) }
+        .onPreferenceChange(SelectedCardSeen.self) { cursorSeen = $0 }
+        // Scrolled out of sight, a card is no longer selected. The pause lets a move of our own finish.
+        .task(id: [cursor, "\(cursorShows(home.open, first: first, columns: columns))"]) {
+            guard cursor != nil, !cursorShows(home.open, first: first, columns: columns) else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { cursor = nil }
+        }
         // Its own focus target: around scroll views, iPadOS never gives the container focus.
         .background { Color.clear.focusable().focusEffectDisabled().focused($keys).accessibilityHidden(true) }
         #if os(iOS)
@@ -227,28 +240,54 @@ struct ProjectCarouselView: View {
     // MARK: - Keyboard
 
     #if !os(tvOS)
+    private func cursorColumn(_ projects: [TriageChannel]) -> Int? {
+        guard let cursor else { return nil }
+        return projects.firstIndex { store.threads(in: $0.channelId).contains { $0.rootId == cursor } }
+    }
+
+    private func cursorShows(_ projects: [TriageChannel], first: Int, columns: Int) -> Bool {
+        guard cursorSeen, let column = cursorColumn(projects) else { return false }
+        return (first..<first + columns).contains(column)
+    }
+
+    /// New activity moves projects around, and a resize changes how many fit: stay where the selected card is.
+    private func keepCursorShowing(_ projects: [TriageChannel], columns: Int) {
+        guard let column = cursorColumn(projects) else { return }
+        let first = max(0, min(projects.count - columns, lead.flatMap { id in projects.firstIndex { $0.id == id } } ?? 0))
+        let target = ProjectCarousel.firstShowing(selected: column, first: first, visible: columns)
+        if target != first { lead = projects[target].id }
+    }
+
     /// ←/→ browse projects, ↑/↓ pick a thread, Return opens it.
     private func key(_ key: KeyEquivalent, projects: [TriageChannel], first: Int, columns: Int) -> KeyPress.Result {
         guard !projects.isEmpty else { return .ignored }
         let threads = projects.map { store.threads(in: $0.channelId) }
         var place: (column: Int, row: Int)?
-        for (column, list) in threads.enumerated() {
+        for (column, list) in threads.enumerated() where (first..<first + columns).contains(column) {
             if let row = list.firstIndex(where: { $0.rootId == cursor }) { place = (column, row) }
         }
         switch key {
         case .return:
-            guard let place else { return .ignored }
+            // Never open a thread that is not on screen.
+            guard let place, cursorSeen else { return .ignored }
             path.append(.thread(threads[place.column][place.row]))
         case .leftArrow, .rightArrow:
             let direction = key == .leftArrow ? -1 : 1
-            guard let place else { page(direction, projects, first: first, columns: columns); break }
-            let column = place.column + direction
-            guard threads.indices.contains(column), let last = threads[column].indices.last else { break }
-            cursor = threads[column][min(place.row, last)].rootId
-            if column < first { show(projects[column].id) }
-            else if column >= first + columns { show(projects[column - columns + 1].id) }
+            guard let place, let column = ProjectCarousel.nextWithThreads(threads.map(\.count), from: place.column, direction: direction) else {
+                // Only working projects without threads lie that way: show them, with nothing selected.
+                if ProjectCarousel.pageTarget(first: first, visible: columns, total: projects.count, direction: direction) != first {
+                    cursor = nil
+                    page(direction, projects, first: first, columns: columns)
+                }
+                break
+            }
+            cursor = threads[column][min(place.row, threads[column].count - 1)].rootId
+            let target = ProjectCarousel.firstShowing(selected: column, first: first, visible: columns)
+            if target != first { show(projects[target].id) }
         case .downArrow:
-            let column = place?.column ?? first, row = place.map { $0.row + 1 } ?? 0
+            guard let column = place?.column ?? ProjectCarousel.nextWithThreads(threads.map(\.count), from: first - 1, direction: 1) else { break }
+            let row = place.map { $0.row + 1 } ?? 0
+            if place == nil, column >= first + columns { show(projects[column - columns + 1].id) }
             if threads[column].indices.contains(row) { cursor = threads[column][row].rootId }
         case .upArrow:
             guard let place else { break }
@@ -299,6 +338,19 @@ private struct ProjectColumn: View {
                 .onChange(of: cursor) { _, id in
                     if let id, threads.contains(where: { $0.rootId == id }) { scroller.scrollTo(id) }
                 }
+                #if !os(tvOS)
+                // New threads push the others down: keep the selected one in sight.
+                .onChange(of: threads.map(\.rootId)) { _, ids in
+                    guard let cursor, ids.contains(cursor) else { return }
+                    DispatchQueue.main.async { scroller.scrollTo(cursor) }
+                }
+                .overlayPreferenceValue(SelectedCard.self) { card in
+                    GeometryReader { viewport in
+                        Color.clear.preference(key: SelectedCardSeen.self, value: card.map { CGRect(origin: .zero, size: viewport.size).intersects(viewport[$0]) } ?? false)
+                    }
+                    .allowsHitTesting(false)
+                }
+                #endif
             }
         }
         .background {
@@ -334,6 +386,14 @@ private struct ProjectColumn: View {
         .padding(.top, single ? 0 : 6)
     }
 }
+
+#if !os(tvOS)
+/// Whether the card the arrow keys are on is within its column's visible part.
+private struct SelectedCardSeen: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+#endif
 
 /// How many threads need the owner, how many are old, and whether an agent is working.
 struct ProjectCounts: View {

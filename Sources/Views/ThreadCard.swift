@@ -20,6 +20,8 @@ struct ThreadCard: View {
         .accessibilityLabel("\(thread.displayTitle), \(CardStatus(thread).label), \(thread.lastLabel), \(Dates.relative(thread.lastAt))")
         .accessibilityValue(working ? "Agent working" : "")
         .accessibilityIdentifier("thread-\(thread.rootId)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .anchorPreference(key: SelectedCard.self, value: .bounds) { selected ? $0 : nil }
     }
 
     private func label(_ status: CardStatus, when: String, working: Bool) -> some View {
@@ -43,6 +45,12 @@ struct ThreadCard: View {
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+/// Where the card the arrow keys are on is.
+struct SelectedCard: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }
 
 enum CardLayout {
