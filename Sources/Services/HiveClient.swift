@@ -170,6 +170,38 @@ struct HiveClient {
         }
         return bytes
     }
+
+    private func drivePath(_ path: String, rootId: String, url: URL) throws -> String {
+        var parts = URLComponents()
+        parts.path = path
+        parts.queryItems = [URLQueryItem(name: "root", value: rootId), URLQueryItem(name: "url", value: url.absoluteString)]
+        guard let string = parts.string else { throw APIError(status: 0, message: "Bad video URL") }
+        return string
+    }
+
+    func driveVideo(rootId: String, url: URL) async throws -> DriveVideo {
+        try await send(request(drivePath("/api/triage/drive", rootId: rootId, url: url)), as: DriveVideo.self)
+    }
+
+    /// A URL on this server that plays the video without further credentials.
+    func driveStream(rootId: String, url: URL) async throws -> URL {
+        let path = try await driveVideo(rootId: rootId, url: url).stream
+        guard path.hasPrefix("/api/triage/drive/stream/"), let stream = try request(path).url?.absoluteURL else {
+            throw APIError(status: 0, message: "Bad video stream")
+        }
+        return stream
+    }
+
+    func drivePoster(rootId: String, url: URL) async throws -> Data {
+        try await ServerTrust.verify(baseURL)
+        let req = try request(drivePath("/api/triage/drive/poster", rootId: rootId, url: url))
+        let (bytes, response) = try await HiveTransport.session.data(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status), response.mimeType?.hasPrefix("image/") == true else {
+            throw APIError(status: status, message: "No preview")
+        }
+        return bytes
+    }
     #endif
 
     func usage() async throws -> UsagePayload {
