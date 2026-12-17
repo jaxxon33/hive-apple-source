@@ -51,6 +51,7 @@ private struct AgentTileBody<Label: View>: View {
     let ring: TileRing?
     let pressed: Bool
     @ViewBuilder let label: () -> Label
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isFocused) private var focused
     @Environment(\.isEnabled) private var enabled
     @Environment(\.hiveTextScale) private var scale
@@ -59,7 +60,7 @@ private struct AgentTileBody<Label: View>: View {
         let rgb = AgentColour.rgb(hue: AgentColour.hue(pubkey), saturation: saturation, lightness: lightness)
         return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
     }
-    private var accent: Color { Color(light: color(saturation: 0.75, lightness: 0.40), dark: color(saturation: 0.75, lightness: 0.62)) }
+    private var accent: Color { color(saturation: 0.75, lightness: colorScheme == .dark ? 0.62 : 0.40) }
     private var badgeSize: CGFloat {
         #if os(tvOS)
         return 40
@@ -75,7 +76,7 @@ private struct AgentTileBody<Label: View>: View {
         HStack(spacing: 8) {
             ZStack {
                 Circle().fill(color(saturation: 0.65, lightness: 0.42)).opacity(blocked ? 0.45 : 1)
-                if isWorking { AgentWorkingGlow(size: badgeSize) }
+                if isWorking { AgentWorkingGlow(.badge(badgeSize)) }
                 Text(initial).font(.system(size: badgeSize * 0.48, weight: .bold)).foregroundStyle(.white.opacity(blocked ? 0.45 : 1))
                 if let ring { AgentQuotaRing(ring: ring, color: accent).padding(-4) }
             }
@@ -99,9 +100,10 @@ private struct AgentTileBody<Label: View>: View {
         .overlay {
             let border = RoundedRectangle(cornerRadius: 10)
             if isWorking {
-                // Keep the lit edge inside the scrolling row even if it clips the outer halo.
-                border.strokeBorder(focused ? Color.primary : accent, lineWidth: 2)
-                    .shadow(color: accent, radius: 3)
+                // Pulse the inside edge too, even when the scrolling row clips the halo.
+                let size = CGSize(width: AgentTile.width(scale: scale), height: AgentTile.height(scale: scale))
+                AgentWorkingGlow(.border(size, accent))
+                if focused { border.strokeBorder(Color.primary, lineWidth: 1) }
             } else {
                 border.stroke(focused ? Color.primary : accent.opacity(selected ? 1 : 0.35), lineWidth: focused || selected ? 2 : 1)
             }
@@ -172,49 +174,73 @@ private struct PaceTick: View {
     }
 }
 
-/// Animate just the gradient layer. A SwiftUI pulse can redraw the grid every frame.
+/// Animate only the two glow layers, keeping the text, quota and tick still.
 private struct AgentWorkingGlow {
-    let size: CGFloat
+    enum Kind {
+        case badge(CGFloat)
+        case border(CGSize, Color)
+    }
+    let kind: Kind
+    init(_ kind: Kind) { self.kind = kind }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func update(_ view: AgentGlowView) {
-        view.update(size: size, steady: reduceMotion)
+        view.update(kind: kind, steady: reduceMotion)
     }
 }
 
 #if os(macOS)
 extension AgentWorkingGlow: NSViewRepresentable {
-    func makeNSView(context: Context) -> AgentGlowView { AgentGlowView(frame: .zero) }
+    func makeNSView(context: Context) -> AgentGlowView { AgentGlowView(kind: kind) }
     func updateNSView(_ view: AgentGlowView, context: Context) { update(view) }
 }
 #else
 extension AgentWorkingGlow: UIViewRepresentable {
-    func makeUIView(context: Context) -> AgentGlowView { AgentGlowView(frame: .zero) }
+    func makeUIView(context: Context) -> AgentGlowView { AgentGlowView(kind: kind) }
     func updateUIView(_ view: AgentGlowView, context: Context) { update(view) }
 }
 #endif
 
 private final class AgentGlowView: PlatformLayerView {
-    private let glow = CAGradientLayer()
+    private let glow: CALayer
     private var steady = true
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        glow.type = .radial
-        glow.startPoint = CGPoint(x: 0.5, y: 0.5)
-        glow.endPoint = CGPoint(x: 1, y: 1)
-        glow.colors = [CGColor(gray: 1, alpha: 0), CGColor(gray: 1, alpha: 0.85)]
-        glow.locations = [0.48, 1]
-        glow.masksToBounds = true
+    init(kind: AgentWorkingGlow.Kind) {
+        switch kind {
+        case .badge:
+            let gradient = CAGradientLayer()
+            gradient.type = .radial
+            gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
+            gradient.endPoint = CGPoint(x: 1, y: 1)
+            gradient.colors = [CGColor(gray: 1, alpha: 0), CGColor(gray: 1, alpha: 0.85)]
+            gradient.locations = [0.48, 1]
+            gradient.masksToBounds = true
+            glow = gradient
+        case .border:
+            glow = CALayer()
+        }
+        super.init(frame: .zero)
         hostLayer.addSublayer(glow)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func update(size: CGFloat, steady: Bool) {
+    func update(kind: AgentWorkingGlow.Kind, steady: Bool) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        glow.frame = CGRect(x: 0, y: 0, width: size, height: size)
-        glow.cornerRadius = size / 2
+        switch kind {
+        case .badge(let size):
+            glow.frame = CGRect(x: 0, y: 0, width: size, height: size)
+            glow.cornerRadius = size / 2
+        case .border(let size, let accent):
+            glow.frame = CGRect(origin: .zero, size: size)
+            glow.cornerRadius = 10
+            glow.borderWidth = 2
+            glow.borderColor = PlatformColor(accent).cgColor
+            glow.shadowColor = glow.borderColor
+            glow.shadowOpacity = 1
+            glow.shadowRadius = 3
+            glow.shadowOffset = .zero
+        }
         CATransaction.commit()
         self.steady = steady
         animate()
