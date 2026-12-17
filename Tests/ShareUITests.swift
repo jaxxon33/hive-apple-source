@@ -22,10 +22,15 @@ final class ShareUITests: XCTestCase {
         reveal(note, in: app, swipeUp: false)
         note.tap(); note.typeText("Remember this shared link")
         app.buttons["Cancel"].tap()
-        // Close the activity sheet if cancellation returns to it.
-        if !share.isHittable {
+        // iOS can take over a second to put the share sheet away, and a tap before then goes to the old sheet.
+        XCTAssertTrue(note.waitForNonExistence(timeout: 10), "Cancel did not close the composer")
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: share)
+        if XCTWaiter.wait(for: [hittable], timeout: 5) != .completed {
+            // Close the activity sheet if cancellation returns to it.
             let close = app.buttons["Close"].firstMatch
             if close.exists { close.tap() }
+            let returned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: share)
+            XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 10), .completed, "The share sheet did not close")
         }
         share.tap(); openHive(app, expecting: note)
         XCTAssertTrue(note.waitForExistence(timeout: 15))
