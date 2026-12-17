@@ -21,7 +21,11 @@ struct HiveTVApp: App {
                      "Run Mac fixtures using Hive2MacUITestHost")
         #endif
         #endif
-        return HiveStore()
+        let store = HiveStore()
+        #if HIVE2 && HIVE_UI_TEST && os(macOS)
+        HostedTests.store = store
+        #endif
+        return store
     }()
     #if os(macOS)
     @NSApplicationDelegateAdaptor(ShortWindowLaunch.self) private var shortWindowLaunch
@@ -69,8 +73,24 @@ struct HiveTVApp: App {
             }
         }
         #endif
+        #if HIVE2 && os(macOS)
+        WindowGroup("Image", id: ImageWindowRequest.windowID, for: ImageWindowRequest.self) { $request in
+            if let request {
+                ImageWindow(request: request)
+                    .environmentObject(store)
+                    .preferredColorScheme(appearance.scheme)
+                    .hiveTextScale(CGFloat(textScale))
+            }
+        }
+        .commandsRemoved()
+        #endif
     }
 }
+
+#if HIVE2 && HIVE_UI_TEST && os(macOS)
+/// Tests that run inside the isolated test app use its own state and windows.
+@MainActor enum HostedTests { static weak var store: HiveStore? }
+#endif
 
 #if os(macOS)
 /// The acceptance fixture launches with `-desktopShortWindow YES`. A normal window stays 520pt tall.
