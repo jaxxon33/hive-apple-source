@@ -62,14 +62,16 @@ final class TelemetryTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-baseURL", "http://127.0.0.1:18763"]
         app.launch()
-        let grid = app.scrollViews["hive-grid"]
-        XCTAssertTrue(grid.buttons.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["thread-root"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["Quotas unavailable"].exists)
         XCTAssertFalse(app.buttons["quota-codex"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["gpu-usage"].firstMatch.exists)
-        XCTAssertEqual(grid.buttons.count, 30)
+        XCTAssertTrue(app.buttons["all-projects"].isHittable)
         app.buttons["Next"].tap(until: { app.buttons["deck-card"].exists })
-        app.buttons["deck-card"].tap(until: { app.staticTexts["Codex"].exists })
+        // The sender can still be on Home during navigation. Only the reader has this header.
+        let header = app.descendants(matching: .any)["thread-header"].firstMatch
+        app.buttons["deck-card"].tap(until: { header.exists })
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Codex"].waitForExistence(timeout: 10))
     }
 }

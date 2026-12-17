@@ -1,7 +1,7 @@
 import Foundation
 
 /// Projects with nothing for Paul and no activity for a week share one
-/// "Quiet" hex on home, so the active ones stay large (Paul, 2026-10-09).
+/// "Quiet" button on home, so the active ones stand out (2026-10-09).
 enum QuietProjects {
     static let idleDays = 7.0
 

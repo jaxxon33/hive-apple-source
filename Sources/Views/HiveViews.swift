@@ -4,6 +4,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var store: HiveStore
     @State private var path: [Route] = []
+    /// The project in front on home, kept while threads and other pages are open.
+    @State private var leadProject: String?
 
     enum Route: Hashable {
         case channel(TriageChannel)
@@ -12,6 +14,7 @@ struct RootView: View {
         case filtered(HiveFilter)
         case message(ThreadEvent, rootId: String, names: [String], isOwner: Bool)
         case focusedThread(rootId: String, eventId: String)
+        case projects
         case quiet
         case desktop
         case jobs
@@ -22,7 +25,7 @@ struct RootView: View {
       GeometryReader { geometry in
         NavigationStack(path: $path) {
             Group {
-                if store.hasServer && !store.needsOwnerSetup { HiveHomeView(path: $path) }
+                if store.hasServer && !store.needsOwnerSetup { HiveHomeView(path: $path, lead: $leadProject) }
                 else { SettingsView() }
             }
                 .navigationDestination(for: Route.self) { route in
@@ -35,7 +38,8 @@ struct RootView: View {
                     case .deck: DeckView(path: $path)
                     case .message(let event, let rootId, let names, let isOwner):
                         FullMessageView(event: event, rootId: rootId, mentionNames: names, isOwner: isOwner)
-                    case .quiet: HiveHomeView(path: $path, quietOnly: true)
+                    case .projects: AllProjectsView(path: $path, lead: $leadProject)
+                    case .quiet: AllProjectsView(path: $path, lead: $leadProject, quietOnly: true)
                     case .jobs:
                         #if HIVE2
                         JobsScreen()
@@ -73,7 +77,6 @@ struct RootView: View {
         // never covers the navigation bar or a thread's action bar.
         .safeAreaInset(edge: .bottom, spacing: 0) { AgentReplyBanner() }
         #endif
-        .environment(\.hiveGrid, HiveGridMetrics(width: geometry.size.width))
         #if os(iOS) && HIVE2
         .modifier(PushNavigation(path: $path))
         .modifier(NewThreadLinkNavigation())
@@ -221,11 +224,10 @@ struct FilteredThreadsView: View {
 
 
 struct HiveHomeView: View {
-    @Environment(\.hiveGrid) private var grid
     @EnvironmentObject private var store: HiveStore
     @Binding var path: [RootView.Route]
-    /// The page behind the Quiet hex: only the idle projects, no header.
-    var quietOnly = false
+    @Binding var lead: String?
+    @State private var headerHeight: CGFloat = 0
     #if HIVE2
     @State private var showNewThread = false
     @State private var showSearch = false
@@ -233,42 +235,6 @@ struct HiveHomeView: View {
     #if HIVE2 && os(iOS)
     @State private var showTalk = false
     #endif
-
-    private enum Cell: Identifiable {
-        case desktop
-        case project(TriageChannel)
-        case quiet(Int)
-        var id: String {
-            switch self {
-            case .desktop: return "desktop"
-            case .project(let channel): return channel.id
-            case .quiet: return "quiet-projects"
-            }
-        }
-    }
-
-    private var cells: [Cell] {
-        #if HIVE2
-        let split = QuietProjects.split(store.channels) { channel in
-            tone(for: channel, fresh: store.stats(for: channel).fresh) == .quiet && !store.isWorking(channelId: channel.channelId)
-        }
-        if quietOnly { return split.quiet.map(Cell.project) }
-        let desktop: [Cell] = store.desktop == nil ? [] : [.desktop]
-        return desktop + split.active.map(Cell.project) + (split.quiet.isEmpty ? [] : [.quiet(split.quiet.count)])
-        #else
-        return store.channels.map(Cell.project)
-        #endif
-    }
-
-    @ViewBuilder private var top: some View {
-        if quietOnly {
-            Text("Quiet projects").hiveFont(.title).bold()
-            Text("No activity for \(Int(QuietProjects.idleDays)) days and nothing waiting on you.")
-                .hiveFont(.caption).foregroundStyle(.secondary)
-        } else {
-            header
-        }
-    }
 
     var body: some View {
         hiveBody
@@ -290,37 +256,36 @@ struct HiveHomeView: View {
         #endif
     }
 
-    @ViewBuilder private var hiveBody: some View {
-        #if os(tvOS)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                top
-                HexGrid(items: cells, cellWidth: grid.cellWidth, columns: grid.columns, cell: cell)
-                    #if HIVE2
-                    // Let the remote enter even a short grid from the header
-                    // controls on the far right of the screen.
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .focusSection()
-                    #endif
-            }
-            .padding(PlatformLayout.padding)
-        }
+    private var covered: Bool {
+        #if HIVE2 && os(iOS)
+        return showNewThread || showSearch || showTalk
+        #elseif HIVE2
+        return showNewThread || showSearch
         #else
-        VStack(alignment: .leading, spacing: AppIdentity.showsTelemetry ? 10 : 24) {
-            top
-            ZoomableHexGrid(items: cells, cellWidth: grid.cellWidth, columns: grid.columns, fitsScreen: fitsScreen, cell: cell)
-        }
-        .padding(PlatformLayout.padding)
+        return false
         #endif
     }
 
-    /// Phones shrink the whole hive to fit; iPad and Mac scroll and zoom it.
-    private var fitsScreen: Bool {
-        #if os(iOS)
-        UIDevice.current.userInterfaceIdiom == .phone
-        #else
-        false
-        #endif
+    /// The projects fill the screen below the header. A short window or a phone on its side
+    /// scrolls the page rather than squeezing the threads away.
+    private var hiveBody: some View {
+        GeometryReader { geometry in
+            let spacing: CGFloat = AppIdentity.showsTelemetry ? 10 : 24
+            let room = geometry.size.height - 2 * PlatformLayout.padding - headerHeight - spacing
+            ScrollView {
+                VStack(alignment: .leading, spacing: spacing) {
+                    header.background {
+                        GeometryReader { header in
+                            Color.clear.onChange(of: header.size.height, initial: true) { _, height in headerHeight = height }
+                        }
+                    }
+                    ProjectCarouselView(path: $path, lead: $lead, covered: covered)
+                        .frame(height: max(PlatformLayout.carouselHeight, room))
+                }
+                .padding(PlatformLayout.padding)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
     }
 
     private var header: some View {
@@ -370,86 +335,11 @@ struct HiveHomeView: View {
             if store.payload == nil && store.error == nil { ProgressView("Loading the hive…") }
         }
     }
-
-    @ViewBuilder private func cell(_ cell: Cell) -> some View {
-        switch cell {
-        case .desktop:
-            #if HIVE2
-            if let status = store.desktop { desktopCell(status) }
-            #endif
-        case .project(let channel): channelCell(channel)
-        case .quiet(let count):
-            Button { path.append(.quiet) } label: {
-                VStack(spacing: 6) {
-                    Text("Quiet").hiveFont(.caption).bold()
-                    Text("\(count)").hiveFont(.title).bold()
-                    Text("projects").hiveFont(.caption2)
-                }
-            }
-            .buttonStyle(HexButtonStyle(tone: .quiet))
-            .accessibilityIdentifier("quiet-projects")
-            .accessibilityLabel("\(count) quiet projects")
-        }
-    }
-
-    #if HIVE2
-    private func desktopCell(_ status: Desktop.Status) -> some View {
-        let tone: Tone = status.state == "agent" ? .fresh : status.state == "draining" ? .backlog : .quiet
-        return Button { path.append(.desktop) } label: {
-            VStack(spacing: 4) {
-                Text("Desktop").hiveFont(.caption).bold()
-                Text(Desktop.holderLine(status)).hiveFont(.caption2).lineLimit(2)
-            }
-        }
-        .buttonStyle(HexButtonStyle(tone: tone))
-        .accessibilityIdentifier("desktop-tile")
-        .accessibilityLabel("Desktop, \(Desktop.holderLine(status))")
-    }
-    #endif
-
-    private func channelCell(_ channel: TriageChannel) -> some View {
-        let stats = store.stats(for: channel)
-        return Button { path.append(.channel(channel)) } label: {
-            VStack(spacing: 6) {
-                Text(channel.title).hiveFont(.caption).bold().lineLimit(2)
-                if stats.fresh > 0 { Text("\(stats.fresh)").hiveFont(.title).bold() }
-                if stats.backlog > 0 { Text("+\(stats.backlog) old").hiveFont(.caption2) }
-            }
-        }
-        .buttonStyle(HexButtonStyle(tone: tone(for: channel, fresh: stats.fresh), working: store.isWorking(channelId: channel.channelId)))
-        // The colour and the legend show the state; no state words on the cell (Paul, 2026-10-07).
-        .accessibilityValue(cellAccessibilityValue(channel, fresh: stats.fresh))
-    }
-
-    private func cellAccessibilityValue(_ channel: TriageChannel, fresh: Int) -> String {
-        var parts: [String] = []
-        #if HIVE2
-        parts.append(AttentionState(rawValue: tone(for: channel, fresh: fresh).rawValue)!.label)
-        #endif
-        if store.isWorking(channelId: channel.channelId) { parts.append("Agent working") }
-        return parts.joined(separator: ", ")
-    }
-
-    private func tone(for channel: TriageChannel, fresh: Int) -> Tone {
-        #if HIVE2
-        let states = (store.payload?.threads ?? []).filter { $0.channelId == channel.channelId }.map { thread in
-            AttentionState.thread(status: thread.status.rawValue, report: thread.reportKind,
-                fresh: store.isFresh(thread), followUpDue: thread.followUp.flatMap(Dates.parse).map { $0 <= Date() } ?? false)
-        }
-        return Tone(rawValue: AttentionState.project(status: channel.status.rawValue, freshCount: fresh, threads: states).rawValue)!
-        #else
-        switch channel.status {
-        case .needsYou: return fresh > 0 ? .fresh : .backlog
-        case .inFlight: return .inFlight
-        case .snoozed: return AppIdentity.showsTelemetry ? .backlog : .quiet
-        default: return .quiet
-        }
-        #endif
-    }
 }
 
 struct ChannelHiveView: View {
-    @Environment(\.hiveGrid) private var grid
+    @Environment(\.hiveTextScale) private var textScale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var store: HiveStore
     let channel: TriageChannel
     @Binding var path: [RootView.Route]
@@ -462,12 +352,7 @@ struct ChannelHiveView: View {
     #endif
 
     var body: some View {
-        let threads = store.threads(in: channel.channelId)
-        #if os(iOS)
-        content(threads)
-        #else
-        ScrollView { content(threads) }
-        #endif
+        ScrollView { content(store.threads(in: channel.channelId)) }
     }
 
     private func content(_ threads: [TriageThread]) -> some View {
@@ -488,58 +373,46 @@ struct ChannelHiveView: View {
                 #endif
                 #endif
             }
-            #if os(iOS)
-            .zIndex(1)
-            #endif
             if threads.isEmpty {
                 Text("Nothing open here. Every thread is settled or snoozed.")
                     .foregroundStyle(.secondary)
             }
-            #if os(iOS)
-            ZoomableHexGrid(items: threads, cellWidth: grid.cellWidth, columns: grid.columns,
-                            fitsScreen: UIDevice.current.userInterfaceIdiom == .phone, cell: threadCell)
-                .clipped()
-            #else
-            HexGrid(items: threads, cellWidth: grid.cellWidth, columns: grid.columns, cell: threadCell)
+            let width = CardLayout.columnWidth(textScale: textScale, typeSize: typeSize)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: CardLayout.columnGap, alignment: .top)],
+                      alignment: .leading, spacing: CardLayout.gap) {
+                ForEach(threads) { thread in
+                    ThreadCard(thread: thread) { path.append(.thread(thread)) }
+                }
+            }
+            #if os(tvOS)
+            .focusSection()
             #endif
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(PlatformLayout.padding)
     }
-
-    private func threadCell(_ thread: TriageThread) -> some View {
-        Button { path.append(.thread(thread)) } label: {
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                #if HIVE2 && os(macOS)
-                HexText(title: thread.displayTitle, badge: badge(thread, at: context.date).capitalized, color: tone(thread).text)
-                    .accessibilityHidden(true)
-                #else
-                VStack(spacing: 6) {
-                    Text(thread.displayTitle).hiveFont(.caption2).lineLimit(3)
-                    Text(badge(thread, at: context.date)).hiveFont(.caption2).bold()
-                }
-                #endif
-            }
-        }
-        #if HIVE2 && os(macOS)
-        .buttonStyle(HexButtonStyle(tone: tone(thread), shapedLabel: true, working: store.isWorking(rootId: thread.rootId)))
-        .accessibilityValue(store.isWorking(rootId: thread.rootId) ? "Agent working" : "")
-        .accessibilityLabel("\(thread.displayTitle), \(badge(thread))")
-        #else
-        .buttonStyle(HexButtonStyle(tone: tone(thread), working: store.isWorking(rootId: thread.rootId)))
-        .accessibilityValue(store.isWorking(rootId: thread.rootId) ? "Agent working" : "")
-        #endif
-    }
-
-    private func badge(_ thread: TriageThread, at now: Date = Date()) -> String {
-        if thread.status == .needsYou, let kind = thread.reportKind { return kind }
-        if thread.waiting?.overdue == true { return "waiting" }
-        return Dates.relative(thread.lastAt, now: now)
-    }
-
-    private func tone(_ thread: TriageThread) -> Tone { store.tone(for: thread) }
 }
 
 extension HiveStore {
+    /// The most urgent state among a project's threads.
+    func tone(for channel: TriageChannel) -> Tone {
+        let fresh = stats(for: channel).fresh
+        #if HIVE2
+        let states = (payload?.threads ?? []).filter { $0.channelId == channel.channelId }.map { thread in
+            AttentionState.thread(status: thread.status.rawValue, report: thread.reportKind,
+                fresh: isFresh(thread), followUpDue: thread.followUp.flatMap(Dates.parse).map { $0 <= Date() } ?? false)
+        }
+        return Tone(rawValue: AttentionState.project(status: channel.status.rawValue, freshCount: fresh, threads: states).rawValue)!
+        #else
+        switch channel.status {
+        case .needsYou: return fresh > 0 ? .fresh : .backlog
+        case .inFlight: return .inFlight
+        case .snoozed: return AppIdentity.showsTelemetry ? .backlog : .quiet
+        default: return .quiet
+        }
+        #endif
+    }
+
     func tone(for thread: TriageThread) -> Tone {
         #if HIVE2
         return Tone(rawValue: AttentionState.thread(status: thread.status.rawValue, report: thread.reportKind,
@@ -1846,12 +1719,8 @@ private struct ThreadHeader: View {
 enum PlatformLayout {
     #if os(tvOS)
     static let padding: CGFloat = 60
-    static let gridPadding: CGFloat = 40
-    static let gridVerticalPadding: CGFloat = 40
-    static let hexSpacing: CGFloat = 12
-    static let hexLabelInset: CGFloat = 28
-    static let cellWidth: CGFloat = 250
-    static let columns = 6
+    /// The least the projects get on home; the page scrolls when there is less.
+    static let carouselHeight: CGFloat = 820
     static let readerWidth: CGFloat = 620
     static let messageSpacing: CGFloat = 24
     static let messagesInset: CGFloat = 40
@@ -1864,12 +1733,7 @@ enum PlatformLayout {
     static let quotaMarkerWidth: CGFloat = 5
     #else
     static let padding: CGFloat = 16
-    static let gridPadding: CGFloat = 0
-    static let gridVerticalPadding: CGFloat = 8
-    static let hexSpacing: CGFloat = 8
-    static let hexLabelInset: CGFloat = 14
-    static let cellWidth: CGFloat = 180
-    static let columns = 3
+    static let carouselHeight: CGFloat = 320
     static let readerWidth: CGFloat = 380
     static let messageSpacing: CGFloat = 12
     static let messagesInset: CGFloat = 12
@@ -1882,40 +1746,4 @@ enum PlatformLayout {
     static let quotaBarHeight: CGFloat = 6
     static let quotaMarkerWidth: CGFloat = 3
     #endif
-}
-
-/// Pick the column count closest to full-size cells (at least two), then
-/// shrink cells so the interlocking grid fits without running off the edge.
-struct HiveGridMetrics {
-    var columns = PlatformLayout.columns
-    var cellWidth = PlatformLayout.cellWidth
-
-    init() {}
-
-    init(width: CGFloat) {
-        let spacing = PlatformLayout.hexSpacing
-        let available = width - 2 * PlatformLayout.padding - 2 * PlatformLayout.gridPadding
-        #if HIVE2
-        let fit = 1 + (available - PlatformLayout.cellWidth) / (PlatformLayout.cellWidth * 0.75 + spacing)
-        columns = max(2, Int(fit.rounded()))
-        let gaps = CGFloat(columns - 1)
-        cellWidth = min(PlatformLayout.cellWidth, max(1, (available - gaps * spacing) / (1 + gaps * 0.75)))
-        #else
-        let fit = (available + spacing / 2 - PlatformLayout.cellWidth / 2) / (PlatformLayout.cellWidth + spacing)
-        columns = max(2, Int(fit.rounded()))
-        let n = CGFloat(columns)
-        cellWidth = min(PlatformLayout.cellWidth, (available - (n - 0.5) * spacing) / (n + 0.5))
-        #endif
-    }
-}
-
-private struct HiveGridKey: EnvironmentKey {
-    static let defaultValue = HiveGridMetrics()
-}
-
-extension EnvironmentValues {
-    var hiveGrid: HiveGridMetrics {
-        get { self[HiveGridKey.self] }
-        set { self[HiveGridKey.self] = newValue }
-    }
 }

@@ -104,7 +104,7 @@ final class ChatToolsUITests: XCTestCase {
         if connect.waitForExistence(timeout: 3) { press(connect) }
         XCTAssertTrue(disconnect.waitForExistence(timeout: 10))
         app.terminate(); app.launch()
-        let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
+        let channel = app.buttons["project-channel-0"]
         let canvas = app.buttons["Canvas"].firstMatch
         XCTAssertTrue(channel.waitForExistence(timeout: 20))
         press(channel, until: { canvas.exists })
@@ -159,7 +159,7 @@ final class MacComposerUITests: XCTestCase {
         defer { app.terminate() }
         app.activate()
 
-        let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
+        let channel = app.buttons["project-channel-0"]
         XCTAssertTrue(channel.waitForExistence(timeout: 20))
         channel.click()
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch

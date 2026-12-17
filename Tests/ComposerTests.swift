@@ -291,7 +291,7 @@ final class ComposerTests: XCTestCase {
             "-hive2.draft.http://127.0.0.1:18762.channel-0.root", "",
             "-hive2.draft.http://127.0.0.1:18762.channel-0.new", ""]
         app.launch()
-        let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#channel-00")).firstMatch
+        let channel = app.buttons["project-channel-0"]
         let thread = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Long post reader fixture")).firstMatch
         XCTAssertTrue(channel.waitForExistence(timeout: 15)); channel.tap()
         if !thread.waitForExistence(timeout: 5) { channel.tap() }

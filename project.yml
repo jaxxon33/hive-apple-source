@@ -71,7 +71,7 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     deploymentTarget: "17.0"
-    sources: [Tests/GridTests.swift]
+    sources: [Tests/CarouselUITests.swift]
     dependencies:
       - target: HivePad
     settings:

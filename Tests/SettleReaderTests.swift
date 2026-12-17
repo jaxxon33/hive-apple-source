@@ -73,8 +73,9 @@ final class SettleReaderTests: XCTestCase {
         settle.tap()
         #endif
         // The fixture refuses any bookmark other than the newest event.
-        let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "channel-00")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 15))
+        // Its last open thread is settled, so the project leaves home for All projects.
+        XCTAssertTrue(app.buttons["all-projects"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["project-channel-0"].exists)
         #if !os(tvOS)
         // Undo puts the thread back (the fixture only accepts undo after the settle).
         let undo = app.buttons["undo-triage"]

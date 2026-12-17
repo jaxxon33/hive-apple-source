@@ -1,0 +1,216 @@
+import XCTest
+
+/// The project carousel on home, against the fixture with several busy projects (port 18766).
+final class CarouselUITests: XCTestCase {
+    private let base = "http://127.0.0.1:18766"
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        _ = try await URLSession.shared.data(from: URL(string: base + "/test/activity")!)
+    }
+
+    @MainActor func testPhoneSwipesTabsAndKeepsItsPlace() async throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "One column is the phone layout.")
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch()
+        let zulu = app.buttons["tab-zulu"], bravo = app.buttons["tab-bravo"], delta = app.buttons["tab-delta"]
+        XCTAssertTrue(zulu.waitForExistence(timeout: 20))
+        XCTAssertTrue(zulu.isSelected, "The latest project comes first")
+        let newest = app.buttons["thread-old-root"], older = app.buttons["thread-new-root"]
+        XCTAssertTrue(newest.isHittable)
+        XCTAssertLessThan(newest.frame.minY, older.frame.minY, "The latest reply comes first")
+        XCTAssertTrue(wait { newest.value as? String == "Agent working" })
+        attach(app, "iPhone carousel")
+
+        // One swipe, one project.
+        swipe(app, from: 0.9, to: 0.2)
+        XCTAssertTrue(wait { bravo.isSelected })
+        XCTAssertTrue(app.buttons["thread-bravo-0"].isHittable)
+        delta.tap(until: { delta.isSelected })
+        XCTAssertTrue(app.buttons["thread-delta-0"].waitForExistence(timeout: 5))
+
+        // Its place survives a thread, another project, and new activity elsewhere.
+        let card = app.buttons["thread-delta-7"]
+        for _ in 0..<6 where !(card.exists && card.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(card.isHittable)
+        attach(app, "iPhone carousel scrolled")
+        Thread.sleep(forTimeInterval: 1)
+        let place = card.frame.minY
+        card.tap()
+        XCTAssertTrue(app.staticTexts["Codex"].firstMatch.waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(wait { card.isHittable && delta.isSelected })
+        XCTAssertEqual(card.frame.minY, place, accuracy: 12, "Back from a thread")
+        swipe(app, from: 0.1, to: 0.8)
+        XCTAssertTrue(wait { !delta.isSelected })
+        swipe(app, from: 0.9, to: 0.2)
+        XCTAssertTrue(wait { delta.isSelected && card.isHittable })
+        XCTAssertEqual(card.frame.minY, place, accuracy: 12, "Back from another project")
+        _ = try await URLSession.shared.data(from: URL(string: base + "/test/activity?channel=echo")!)
+        let echo = app.buttons["tab-echo"]
+        XCTAssertTrue(wait { echo.exists && echo.frame.minX < app.buttons["tab-delta"].frame.minX })
+        XCTAssertTrue(delta.isSelected, "New activity must not move the project being read")
+        attach(app, "iPhone carousel after new activity elsewhere")
+        XCTAssertTrue(card.isHittable)
+    }
+
+    @MainActor func testAllProjectsReachesEveryProject() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch()
+        let all = app.buttons["all-projects"]
+        XCTAssertTrue(all.waitForExistence(timeout: 20))
+        let charlie = app.buttons["row-charlie"]
+        all.tap(until: { charlie.exists })
+        XCTAssertTrue(charlie.waitForExistence(timeout: 5))
+        for title in ["Open", "Nothing open", "Quiet"] { XCTAssertTrue(reveal(app.staticTexts[title], in: app), title) }
+        attach(app, "All projects")
+        for id in ["row-alpha", "row-old-one", "row-old-two"] { XCTAssertTrue(reveal(app.buttons[id], in: app), id) }
+        for _ in 0..<4 where !charlie.isHittable { app.swipeDown() }
+        charlie.tap()
+        XCTAssertTrue(wait { app.buttons["thread-charlie-0"].exists && app.buttons["thread-charlie-0"].isHittable })
+        if UIDevice.current.userInterfaceIdiom == .phone { XCTAssertTrue(app.buttons["tab-charlie"].isSelected) }
+
+        // The project's own page keeps its tools.
+        app.buttons["project-charlie"].tap(until: { app.buttons["Canvas"].exists })
+        XCTAssertTrue(app.buttons["Members"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["#Charlie"].exists)
+        XCTAssertTrue(app.buttons["thread-charlie-0"].isHittable)
+        attach(app, "Project page")
+    }
+
+    @MainActor func testPhoneOnItsSideKeepsThreadsReadable() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = launch()
+        let project = app.buttons["project-zulu"]
+        XCTAssertTrue(project.waitForExistence(timeout: 20))
+        // The page scrolls up to the projects instead of squeezing them.
+        for _ in 0..<4 where !app.buttons["thread-old-root"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["thread-old-root"].isHittable)
+        XCTAssertGreaterThanOrEqual(app.scrollViews["project-carousel"].frame.height, 200)
+        attach(app, "iPhone landscape carousel")
+    }
+
+    @MainActor func testWideScreenPagesThroughWholeProjects() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .phone, "Several columns need an iPad or a Mac.")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = launch()
+        let range = app.staticTexts["project-range"]
+        XCTAssertTrue(range.waitForExistence(timeout: 20))
+        XCTAssertTrue(range.label.hasPrefix("1–"), range.label)
+        let lane = app.scrollViews["project-carousel"].frame
+        for id in ["zulu", "bravo"] { XCTAssertTrue(lane.insetBy(dx: -1, dy: -1).contains(app.buttons["project-\(id)"].frame), id) }
+        XCTAssertFalse(app.buttons["Previous projects"].isEnabled)
+        attach(app, "iPad carousel")
+        app.buttons["Next projects"].tap()
+        XCTAssertTrue(wait { range.label.hasSuffix("5 of 5") })
+        XCTAssertFalse(app.buttons["Next projects"].isEnabled)
+        XCTAssertTrue(app.buttons["thread-echo-0"].isHittable)
+        attach(app, "iPad carousel last page")
+
+        // Keyboard: left and right browse, down and Return open a thread. An iPad wakes on the first key.
+        app.typeKey(.leftArrow, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 2)
+        app.typeKey(.leftArrow, modifierFlags: [])
+        XCTAssertTrue(wait { range.label.hasPrefix("1–") })
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.downArrow, modifierFlags: [])
+        attach(app, "iPad keyboard selection")
+        app.typeKey("\n", modifierFlags: []) // .return types nothing in the simulator
+        XCTAssertTrue(app.staticTexts["Codex"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(range.exists)
+    }
+
+    @MainActor func testKeyboardSelectionStaysOnScreen() async throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .phone, "Arrow keys between columns need an iPad or a Mac.")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = launch()
+        let range = app.staticTexts["project-range"]
+        XCTAssertTrue(range.waitForExistence(timeout: 20))
+        func card(_ id: String) -> XCUIElement { app.buttons["thread-\(id)"] }
+        func press(_ key: XCUIKeyboardKey) { app.typeKey(key, modifierFlags: []); Thread.sleep(forTimeInterval: 0.4) }
+        press(.leftArrow) // Wakes the keyboard.
+        Thread.sleep(forTimeInterval: 2)
+        press(.downArrow)
+        XCTAssertTrue(wait { card("old-root").isSelected })
+
+        // The last column on screen, then a project from beyond it becomes the newest.
+        press(.rightArrow); press(.rightArrow)
+        XCTAssertTrue(wait { card("charlie-0").isSelected })
+        try await activity("?channel=echo")
+        XCTAssertTrue(wait { app.buttons["project-echo"].frame.minX < app.buttons["project-zulu"].frame.minX })
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(card("charlie-0").isSelected)
+        let lane = app.scrollViews["project-carousel"].frame.insetBy(dx: -1, dy: -1)
+        XCTAssertTrue(lane.contains(card("charlie-0").frame), "The selected card stays on screen")
+        attach(app, "iPad selection after new activity")
+
+        // Paged away by hand, nothing is selected and Return opens nothing.
+        try await activity("")
+        XCTAssertTrue(wait { app.buttons["project-zulu"].frame.minX < app.buttons["project-echo"].frame.minX })
+        if app.buttons["Previous projects"].isEnabled { app.buttons["Previous projects"].tap() }
+        XCTAssertTrue(wait { range.label.hasPrefix("1–") })
+        press(.downArrow)
+        if !card("old-root").isSelected { press(.leftArrow); press(.leftArrow) }
+        XCTAssertTrue(wait { card("old-root").isSelected || card("new-root").isSelected })
+        app.buttons["Next projects"].tap()
+        XCTAssertTrue(wait { range.label.hasSuffix("5 of 5") })
+        app.typeKey("\n", modifierFlags: [])
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(range.exists, "Return must not open a thread that is off screen")
+        app.buttons["Previous projects"].tap()
+        XCTAssertTrue(wait { range.label.hasPrefix("1–") })
+        XCTAssertFalse(card("old-root").isSelected || card("new-root").isSelected, "Nothing is still selected")
+
+        // Bravo's agent is working and nothing is open there: the arrows cross it.
+        try await activity("?empty=bravo")
+        XCTAssertTrue(wait { !card("bravo-0").exists && app.buttons["project-bravo"].exists })
+        press(.downArrow)
+        XCTAssertTrue(wait { card("old-root").isSelected })
+        press(.rightArrow)
+        XCTAssertTrue(wait { card("charlie-0").isSelected }, "Right crosses the empty project")
+        press(.leftArrow)
+        XCTAssertTrue(wait { card("old-root").isSelected }, "Left crosses back")
+        app.typeKey("\n", modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["Codex"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(range.exists)
+    }
+
+    private func activity(_ query: String) async throws {
+        _ = try await URLSession.shared.data(from: URL(string: base + "/test/activity" + query)!)
+    }
+
+    @MainActor private func launch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-baseURL", base]
+        app.launch()
+        return app
+    }
+
+    /// A slow drag across the middle of the projects.
+    @MainActor private func swipe(_ app: XCUIApplication, from: Double, to: Double) {
+        let lane = app.scrollViews["project-carousel"]
+        lane.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.6))
+            .press(forDuration: 0.05, thenDragTo: lane.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.6)))
+    }
+
+    @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        for _ in 0..<5 where !(element.exists && element.isHittable) { app.swipeUp() }
+        return element.exists
+    }
+
+    @MainActor private func wait(_ condition: @escaping () -> Bool) -> Bool {
+        XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)], timeout: 10) == .completed
+    }
+
+    @MainActor private func attach(_ app: XCUIApplication, _ name: String) {
+        Thread.sleep(forTimeInterval: 1)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
