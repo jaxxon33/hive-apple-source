@@ -63,7 +63,10 @@ recent_moved = 0
 recent_empty = None
 
 image_fixture = bool(os.getenv("HIVE_FIXTURE_IMAGES"))
-image_url = "https://relay.example/media/" + "a" * 64 + ".png"
+# Colon-separated PNG paths, so the viewer can be checked with any image shapes.
+image_files = [Path(p) for p in os.getenv("HIVE_FIXTURE_IMAGE_FILES", "").split(":") if p] or \
+    [Path(__file__).with_name("screenshot-fixture.png")]
+images = {"https://relay.example/media/" + "abcdef0123456789"[i] * 64 + ".png": path for i, path in enumerate(image_files)}
 if image_fixture:
     content = "Screenshot attached."
 
@@ -262,11 +265,12 @@ class Handler(BaseHTTPRequestHandler):
             data = dict(generatedAt=moment.isoformat(), entries=[dict(channelId="channel-0", rootId="root", pubkey="0" * 64, expiresAt=(moment + timedelta(hours=1)).isoformat())] if working_fixture and working else [])
         elif self.path.startswith("/api/triage/media") and image_fixture:
             query = parse_qs(urlparse(self.path).query)
-            if query.get("root") != ["root"] or query.get("url") != [image_url]:
+            path = images.get((query.get("url") or [""])[0])
+            if query.get("root") != ["root"] or path is None:
                 self.send_error(404); return
             if query.get("thumb") == ["1"]:
                 self.send_error(404, "Older upload has no thumbnail"); return
-            image = Path(__file__).with_name("screenshot-fixture.png").read_bytes()
+            image = path.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(image)))
@@ -325,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 data = dict(ownerPubkey=chat_owner, events=chat_events, total=len(chat_events), truncated=False) if chat_fixture else \
                     dict(events=[dict(id="long-post", label="Codex", createdAt=now,
-                                      content=content, mentionsOwner=True, images=[image_url] if image_fixture else [])], total=1, truncated=False)
+                                      content=content, mentionsOwner=True, images=list(images) if image_fixture else [])], total=1, truncated=False)
             if tools_fixture and parse_qs(urlparse(self.path).query).get("root") == [quick_root]:
                 data = dict(ownerPubkey=quick_owner, events=quick_events, total=len(quick_events), truncated=False)
             if tools_fixture and parse_qs(urlparse(self.path).query).get("root") == [multi_root]:

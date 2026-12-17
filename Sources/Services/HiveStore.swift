@@ -81,6 +81,8 @@ final class HiveStore: ObservableObject {
     @Published private var imageMediaHost: String?
     private var imageMediaBaseURL: String?
     private var telemetryConfigCheckedAt: Date?
+    /// Changes when the server does, or this device's access to it. An open image window belongs to one.
+    @Published private(set) var imageSession = UUID()
     var mediaHost: String? { imageMediaBaseURL == baseURLString ? imageMediaHost : nil }
     #endif
     @Published var notice: String?
@@ -167,6 +169,11 @@ final class HiveStore: ObservableObject {
         InboxSnapshot.appCache?.remove()
         payload = nil
         cachedInboxAt = nil
+        // Photos already open or ready to share go with it.
+        imageSession = UUID()
+        #if !os(tvOS)
+        PhotoFile.removeAll()
+        #endif
     }
     #endif
 

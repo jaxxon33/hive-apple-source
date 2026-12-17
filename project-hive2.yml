@@ -282,7 +282,7 @@ targets:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "14.0"
-    sources: [Sources/Models/Triage.swift, Sources/Services/ServerAddress.swift, Sources/Models/HostedProviderDraft.swift, Tests/ScheduledJobTests.swift, Sources/Models/ScheduledJob.swift, Tests/RoutineTests.swift, Sources/Models/Routine.swift, Tests/RoutineProposalTests.swift, Sources/Models/RoutineProposal.swift, Tests/DesktopTests.swift, Sources/Models/Desktop.swift, Sources/Models/DesktopControlAddress.swift, Tests/AgentColourTests.swift, Sources/Models/AgentColour.swift, Tests/AttentionStateTests.swift, Sources/Models/AttentionState.swift,Tests/ShareContentTests.swift, Sources/Sharing/ShareContent.swift, Tests/ChatToolsTests.swift, Sources/Models/ChatTools.swift, Tests/SigningTests.swift, Tests/screenshot-fixture.png, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift, Sources/Signing/TVPosting.swift, Tests/WorkingActivityTests.swift, Sources/Models/WorkingActivity.swift, Tests/TVPostingPermissionTests.swift, Tests/RecipientOrderTests.swift, Sources/Models/RecipientOrder.swift, Tests/SearchOrderTests.swift]
+    sources: [Sources/Models/Triage.swift, Sources/Services/ServerAddress.swift, Sources/Models/HostedProviderDraft.swift, Tests/ScheduledJobTests.swift, Sources/Models/ScheduledJob.swift, Tests/RoutineTests.swift, Sources/Models/Routine.swift, Tests/RoutineProposalTests.swift, Sources/Models/RoutineProposal.swift, Tests/DesktopTests.swift, Sources/Models/Desktop.swift, Sources/Models/DesktopControlAddress.swift, Tests/AgentColourTests.swift, Sources/Models/AgentColour.swift, Tests/AttentionStateTests.swift, Sources/Models/AttentionState.swift,Tests/ShareContentTests.swift, Sources/Sharing/ShareContent.swift, Tests/ChatToolsTests.swift, Sources/Models/ChatTools.swift, Tests/SigningTests.swift, Tests/screenshot-fixture.png, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift, Sources/Signing/TVPosting.swift, Tests/WorkingActivityTests.swift, Sources/Models/WorkingActivity.swift, Tests/TVPostingPermissionTests.swift, Tests/RecipientOrderTests.swift, Sources/Models/RecipientOrder.swift, Tests/SearchOrderTests.swift, Tests/ZoomableImageViewTests.swift, Sources/Views/ZoomableImageView.swift]
     dependencies:
       - package: P256K
     settings:
@@ -296,7 +296,7 @@ targets:
     type: bundle.ui-testing
     platform: macOS
     deploymentTarget: "14.0"
-    sources: [Tests/PairingVisibilityUITests.swift, Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/DesktopUITests.swift, Tests/DeckUITests.swift]
+    sources: [Tests/PairingVisibilityUITests.swift, Tests/ChatToolsUITests.swift, Tests/JobsUITests.swift, Tests/DesktopUITests.swift, Tests/DeckUITests.swift, Tests/ImageWindowUITests.swift]
     dependencies:
       - target: Hive2MacUITestHost
     settings:
@@ -305,6 +305,25 @@ targets:
         TEST_TARGET_NAME: Hive2MacUITestHost
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.uitests
         CODE_SIGN_IDENTITY: "-"
+
+  # Inside the isolated Mac test app: its real windows, pairing and requests, also on a locked Mac.
+  Hive2MacHostedTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources: [Tests/ImageWindowHostedTests.swift]
+    dependencies:
+      - target: Hive2MacUITestHost
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2 HIVE_UI_TEST"
+        PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.hostedtests
+        DEVELOPMENT_TEAM: 3H4XLSNGXX
+        CODE_SIGN_STYLE: Automatic
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Hive2MacUITestHost.app/Contents/MacOS/Hive2MacUITestHost"
+        BUNDLE_LOADER: "$(TEST_HOST)"
 
   Hive2TVSigningTests:
     type: bundle.unit-test
@@ -485,6 +504,12 @@ schemes:
       environmentVariables:
         HIVE_TEST_BASE_URL: http://127.0.0.1:18762
       targets: [Hive2PhoneUITests, Hive2SigningTests]
+  Hive2MacUITestHost:
+    build:
+      targets:
+        Hive2MacUITestHost: all
+    test:
+      targets: [Hive2MacHostedTests]
   Hive2Mac:
     build:
       targets:
