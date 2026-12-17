@@ -67,9 +67,11 @@ image_fixture = bool(os.getenv("HIVE_FIXTURE_IMAGES"))
 image_files = [Path(p) for p in os.getenv("HIVE_FIXTURE_IMAGE_FILES", "").split(":") if p] or \
     [Path(__file__).with_name("screenshot-fixture.png")]
 images = {"https://relay.example/media/" + "abcdef0123456789"[i] * 64 + ".png": path for i, path in enumerate(image_files)}
-if image_fixture:
-    content = "Screenshot attached.\n\nPromo: https://drive.google.com/file/d/1PromoAAAAAAAAAAAAAAAAAAAAAAAAAAA/view?usp=drivesdk and a document: https://drive.google.com/file/d/1DocumentAAAAAAAAAAAAAAAAAAAAAAAA/view"
 drive_url = "https://drive.google.com/file/d/1PromoAAAAAAAAAAAAAAAAAAAAAAAAAAA/view"
+if image_fixture:
+    # TV checks a short caption. Keep both Drive links for the video and document preview test.
+    document_url = "https://drive.google.com/file/d/1DocumentAAAAAAAAAAAAAAAAAAAAAAAA/view"
+    content = f"Screenshot attached. [Promo]({drive_url}?usp=drivesdk) and [document]({document_url})."
 drive_ranges = []
 
 settle_fixture = bool(os.getenv("HIVE_FIXTURE_SETTLE"))
