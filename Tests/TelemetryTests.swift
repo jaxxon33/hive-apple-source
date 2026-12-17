@@ -68,7 +68,10 @@ final class TelemetryTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["gpu-usage"].firstMatch.exists)
         XCTAssertTrue(app.buttons["all-projects"].isHittable)
         app.buttons["Next"].tap(until: { app.buttons["deck-card"].exists })
-        app.buttons["deck-card"].tap(until: { app.staticTexts["Codex"].exists })
+        // The sender can still be on Home during navigation. Only the reader has this header.
+        let header = app.descendants(matching: .any)["thread-header"].firstMatch
+        app.buttons["deck-card"].tap(until: { header.exists })
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Codex"].waitForExistence(timeout: 10))
     }
 }
