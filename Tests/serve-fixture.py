@@ -68,7 +68,9 @@ image_files = [Path(p) for p in os.getenv("HIVE_FIXTURE_IMAGE_FILES", "").split(
     [Path(__file__).with_name("screenshot-fixture.png")]
 images = {"https://relay.example/media/" + "abcdef0123456789"[i] * 64 + ".png": path for i, path in enumerate(image_files)}
 if image_fixture:
-    content = "Screenshot attached."
+    content = "Screenshot attached.\n\nPromo: https://drive.google.com/file/d/1PromoAAAAAAAAAAAAAAAAAAAAAAAAAAA/view?usp=drivesdk and a document: https://drive.google.com/file/d/1DocumentAAAAAAAAAAAAAAAAAAAAAAAA/view"
+drive_url = "https://drive.google.com/file/d/1PromoAAAAAAAAAAAAAAAAAAAAAAAAAAA/view"
+drive_ranges = []
 
 settle_fixture = bool(os.getenv("HIVE_FIXTURE_SETTLE"))
 settled = False
@@ -275,6 +277,34 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(image)))
             self.end_headers(); self.wfile.write(image); return
+        elif self.path == "/test/drive-ranges" and image_fixture:
+            data = dict(ranges=drive_ranges)
+        elif self.path.startswith("/api/triage/drive/stream/ticket") and image_fixture:
+            video = Path(__file__).with_name("video-fixture.mp4").read_bytes()
+            asked = self.headers.get("Range")
+            drive_ranges.append(asked or "all")
+            first, last = 0, len(video) - 1
+            if asked:
+                start, end = asked.removeprefix("bytes=").split("-")
+                first = int(start); last = min(int(end), last) if end else last
+            part = video[first:last + 1]
+            self.send_response(206 if asked else 200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(len(part)))
+            if asked: self.send_header("Content-Range", f"bytes {first}-{last}/{len(video)}")
+            self.end_headers(); self.wfile.write(part); return
+        elif self.path.startswith("/api/triage/drive") and image_fixture:
+            query = parse_qs(urlparse(self.path).query)
+            if query.get("root") != ["root"] or query.get("url") != [drive_url]:
+                self.send_error(404); return
+            if "/poster" in self.path:
+                image = Path(__file__).with_name("screenshot-fixture.png").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(image)))
+                self.end_headers(); self.wfile.write(image); return
+            data = dict(name="Promo (30s).mp4", mimeType="video/mp4", size=1, stream="/api/triage/drive/stream/ticket")
         elif self.path.startswith("/test/reset") and settle_fixture:
             query = parse_qs(urlparse(self.path).query)
             settled = False

@@ -1349,6 +1349,10 @@ private struct MessageRow: View, Equatable {
                 MessageImageThumbnail(rootId: rootId, url: url)
                 #endif
             }
+            #if !os(tvOS)
+            let driveVideos = DriveVideos.urls(content: event.content)
+            if !driveVideos.isEmpty { DriveVideoList(rootId: rootId, urls: driveVideos) }
+            #endif
             #endif
             if readingHint && textIsTruncated {
                 Text("Select to read full post").hiveFont(.caption2).foregroundStyle(.secondary)
