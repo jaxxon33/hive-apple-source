@@ -156,7 +156,96 @@ struct InboxSnapshot {
     func remove() { try? FileManager.default.removeItem(at: file) }
 }
 
-/// `GET /api/triage/thread?root=` (lib/buzz/triage-server.ts `ThreadRead`).
+/// State of an agent progress card parsed by hive-api.
+enum ProgressState: String, Decodable, Equatable, Hashable {
+    case inProgress, question, review, done
+
+    var label: String {
+        switch self {
+        case .inProgress: return "In progress"
+        case .question: return "Needs you"
+        case .review: return "Review"
+        case .done: return "Done"
+        }
+    }
+}
+
+/// Owner's recorded approval decision parsed by hive-api.
+enum ApprovalDecision: String, Decodable, Equatable, Hashable {
+    case approved, denied
+
+    var word: String { self == .approved ? "Approved" : "Denied" }
+}
+
+/// Multiple-choice question parsed by hive-api from a `Choices:` line.
+struct ChoiceQuestion: Decodable, Equatable, Hashable {
+    let prompt: String?
+    let options: [String]
+    let multiple: Bool
+}
+
+/// Parsed `Choices:` metadata attached to a thread message by hive-api.
+struct ParsedChoices: Decodable, Equatable, Hashable {
+    let questions: [ChoiceQuestion]
+    let answered: Bool
+}
+
+/// Parsed routine schedule attached to an approval card by hive-api.
+struct ParsedRoutineSchedule: Decodable, Equatable, Hashable {
+    let `repeat`: String
+    let hour: Int
+    let minute: Int
+    let days: [Int]
+    let everyHours: Int
+    let timeZone: String
+}
+
+/// Parsed routine creation proposal attached to an approval card by hive-api.
+struct ParsedRoutineProposal: Decodable, Equatable, Hashable {
+    let name: String
+    let schedule: ParsedRoutineSchedule
+    let agentPubkey: String
+    let task: String
+    let routineId: String?
+    let problem: String?
+    let created: Bool
+}
+
+/// Parsed `Approve:` metadata attached to a progress card by hive-api.
+struct ParsedApproval: Decodable, Equatable, Hashable {
+    let action: String
+    let decision: ApprovalDecision?
+    let superseded: Bool
+    let routine: ParsedRoutineProposal?
+}
+
+/// Grouped agent replies parsed by hive-api.
+struct ParsedProgressCard: Decodable, Equatable, Hashable {
+    let agent: String
+    let replyIds: [String]
+    let state: ProgressState
+    let approval: ParsedApproval?
+}
+
+/// One visual thread item returned by hive-api (`ThreadRead.items`).
+enum ParsedThreadItem: Decodable, Equatable, Hashable {
+    case message(eventId: String)
+    case card(ParsedProgressCard)
+
+    private enum CodingKeys: String, CodingKey { case kind, eventId, card }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let kind = try container.decode(String.self, forKey: .kind)
+        if kind == "card" {
+            self = .card(try container.decode(ParsedProgressCard.self, forKey: .card))
+        } else {
+            self = .message(eventId: try container.decode(String.self, forKey: .eventId))
+        }
+    }
+}
+
+/// `GET /api/triage/thread?root=` (hive-api `ThreadRead`).
 struct ThreadRead: Decodable {
     let ownerPubkey: String?
     let events: [ThreadEvent]
@@ -164,6 +253,18 @@ struct ThreadRead: Decodable {
     let truncated: Bool?
     /// The server centered this page on a search hit older than the newest 200.
     let anchored: Bool?
+    /// Events grouped into messages and progress cards by hive-api.
+    let items: [ParsedThreadItem]?
+
+    init(ownerPubkey: String? = nil, events: [ThreadEvent], total: Int? = nil,
+         truncated: Bool? = nil, anchored: Bool? = nil, items: [ParsedThreadItem]? = nil) {
+        self.ownerPubkey = ownerPubkey
+        self.events = events
+        self.total = total
+        self.truncated = truncated
+        self.anchored = anchored
+        self.items = items
+    }
 }
 
 struct SearchHit: Decodable, Identifiable, Hashable {
@@ -206,6 +307,21 @@ struct ThreadEvent: Decodable, Identifiable, Hashable {
     let content: String
     let mentionsOwner: Bool
     let images: [String]?
+    /// Parsed `Choices:` questions from hive-api, when present.
+    let choices: ParsedChoices?
+
+    init(id: String, pubkey: String?, replyTo: String?, label: String, createdAt: String,
+         content: String, mentionsOwner: Bool, images: [String]?, choices: ParsedChoices? = nil) {
+        self.id = id
+        self.pubkey = pubkey
+        self.replyTo = replyTo
+        self.label = label
+        self.createdAt = createdAt
+        self.content = content
+        self.mentionsOwner = mentionsOwner
+        self.images = images
+        self.choices = choices
+    }
 
     func isFrom(_ author: String?) -> Bool {
         guard let pubkey, let author, !author.isEmpty else { return false }

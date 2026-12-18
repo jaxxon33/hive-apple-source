@@ -107,7 +107,8 @@ struct ProjectCanvasView: View {
     func decide(card: ProgressCard, decision: ApprovalDecision, note: String?, store: HiveStore, channelId: String, rootId: String) async {
         guard !busy else { return }
         guard let agent = card.latest.pubkey, NostrIdentity.validPubkey(agent), NostrIdentity.validPubkey(card.latest.id) else { return }
-        guard let asked = ApprovalCards.action(card.latest.content) else { return }
+        guard let approval = card.approval else { return }
+        let asked = approval.action
         busy = true; error = nil
         defer { busy = false }
         do {
@@ -122,7 +123,7 @@ struct ProjectCanvasView: View {
             pubkey = config.ownerPubkey
             #endif
             var trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if decision == .approved, let proposal = RoutineProposal.parse(card.latest.content) {
+            if decision == .approved, let proposal = approval.routine?.routineProposal {
                 // The routine first, on this same connection: the Approved reply goes
                 // out only once it exists, and carries its id as the receipt.
                 #if os(tvOS)
@@ -211,10 +212,10 @@ struct ProjectCanvasView: View {
             let config = try await client.chatConfig()
             let latest = try await client.thread(selection.rootId, focus: event.id)
             guard config.ownerPubkey == selection.owner, latest.ownerPubkey == selection.owner,
-                  latest.events.contains(where: {
-                      $0.id == event.id && $0.pubkey == author && QuickReply.offered(for: $0.content)
+                  let current = latest.events.first(where: {
+                      $0.id == event.id && $0.pubkey == author && QuickReply.offered(for: $0)
                   }), store.baseURLString == selection.server else { throw SigningError.invalidEvent }
-            if !QuickReply.answered(event, in: latest.events, owner: selection.owner) {
+            if !QuickReply.answered(current) {
                 let signer = AuthorizedSigner(owner: selection.owner, reason: "Reply to \(event.label)", server: client.baseURL)
                 let tags = ApprovalCards.replyTags(channelId: selection.channelId, agent: author,
                     rootId: selection.rootId, requestId: event.id)

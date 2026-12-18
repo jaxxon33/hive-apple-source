@@ -688,12 +688,12 @@ struct ThreadView: View {
 
     #if HIVE2 && !os(tvOS)
     private var quickReplyChannel: String? {
-        guard read?.events.contains(where: { QuickReply.offered(for: $0.content) }) == true else { return nil }
+        guard read?.events.contains(where: { QuickReply.offered(for: $0) }) == true else { return nil }
         return thread?.channelId
     }
 
     private func quickReplyOwner(for event: ThreadEvent) -> String? {
-        guard QuickReply.offered(for: event.content), let author = event.pubkey,
+        guard QuickReply.offered(for: event), let author = event.pubkey,
               quickReplyBots.contains(author), NostrIdentity.validPubkey(author),
               NostrIdentity.validPubkey(event.id), let owner = read?.ownerPubkey,
               owner != author, NostrIdentity.validPubkey(owner) else { return nil }
@@ -701,7 +701,7 @@ struct ThreadView: View {
     }
 
     private func quickReplyAnswered(_ event: ThreadEvent, owner: String) -> Bool {
-        quickReplies.delivered.contains(event.id) || QuickReply.answered(event, in: read?.events ?? [], owner: owner)
+        quickReplies.delivered.contains(event.id) || QuickReply.answered(event)
     }
 
     private func savedQuickReply(_ event: ThreadEvent, owner: String) -> String? {
@@ -737,7 +737,7 @@ struct ThreadView: View {
 
     @ViewBuilder
     private func quickReplyButtons(_ event: ThreadEvent, owner: String) -> some View {
-        let questions = QuickReply.questions(event.content)
+        let questions = QuickReply.questions(for: event)
         let chosen = picks(event, questions)
         let busy = quickReplyAnswered(event, owner: owner) || quickReplies.pending != nil || quickReplies.sending
         let onTap = QuickReply.answersOnTap(questions)
@@ -878,9 +878,6 @@ struct ThreadView: View {
         let items = threadItems
         #if HIVE2
         let mediaHost = store.mediaHost
-        // Computed once per redraw: the newest approval request per agent, so
-        // each card can tell whether a newer ask from the same agent superseded it.
-        let cardRequestIds = ApprovalCards.latestRequestIds(items)
         #else
         let mediaHost: String? = nil
         #endif
@@ -926,7 +923,7 @@ struct ThreadView: View {
                                 messageRow(event, names: names, mediaHost: mediaHost)
                             case .card(let card):
                                 #if HIVE2
-                                progressCardView(card, names: names, mediaHost: mediaHost, latestRequestId: cardRequestIds[card.agent])
+                                progressCardView(card, names: names, mediaHost: mediaHost)
                                 #else
                                 ProgressCardView(card: card) { messageRow($0, names: names, mediaHost: mediaHost) }
                                 #endif
@@ -1021,11 +1018,9 @@ struct ThreadView: View {
     }
 
     /// A card with the approval affordances wired to this thread's posting model.
-    private func progressCardView(_ card: ProgressCard, names: [String], mediaHost: String?, latestRequestId: String?) -> some View {
+    private func progressCardView(_ card: ProgressCard, names: [String], mediaHost: String?) -> some View {
         ProgressCardView(card: card,
-                         events: read?.events ?? [],
                          ownerPubkey: read?.ownerPubkey,
-                         latestRequestId: latestRequestId,
                          ondecide: canPostApproval ? { decision, note in
                              Task { await approvals.decide(card: card, decision: decision, note: note, store: store, channelId: thread?.channelId ?? "", rootId: rootId) }
                          } : nil,
@@ -1038,7 +1033,7 @@ struct ThreadView: View {
     private var threadItems: [ThreadItem] {
         let events = read?.events ?? []
         #if HIVE2
-        if activeFocus == nil { return ProgressCards.items(events, ownerPubkey: read?.ownerPubkey) }
+        if activeFocus == nil { return ProgressCards.items(from: read) }
         #endif
         return events.map(ThreadItem.message)
     }
@@ -1186,11 +1181,7 @@ struct FullMessageView: View {
 /// replies open on tap.
 private struct ProgressCardView<Row: View>: View {
     let card: ProgressCard
-    /// Thread order, oldest first; used to read the approval decision back.
-    var events: [ThreadEvent] = []
     var ownerPubkey: String? = nil
-    /// The newest request event ID from this card's agent, when it has one.
-    var latestRequestId: String? = nil
     /// This device posts Paul's signed reply (iOS/Mac always; TV only with a TV posting key).
     var ondecide: ((ApprovalDecision, String?) -> Void)? = nil
     /// Live state of this thread's approval posting, for the inline error.
@@ -1217,8 +1208,8 @@ private struct ProgressCardView<Row: View>: View {
             }
             row(card.latest)
             #if HIVE2
-            if let asked = ApprovalCards.action(card.latest.content) {
-                approvalSection(asked)
+            if let approval = card.approval {
+                approvalSection(approval)
             }
             #endif
             if showEarlier {
@@ -1231,16 +1222,22 @@ private struct ProgressCardView<Row: View>: View {
 
     #if HIVE2
     @ViewBuilder
-    private func approvalSection(_ asked: String) -> some View {
-        let decision = ApprovalCards.decision(events, card: card, ownerPubkey: ownerPubkey)
-        let superseded = latestRequestId != nil && latestRequestId != card.latest.id
+    private func approvalSection(_ approval: ParsedApproval) -> some View {
+        let asked = approval.action
+        let decision = approval.decision
+        let superseded = approval.superseded
         // Routines from chat (2026-11-23): a proposal's Approve creates the routine.
-        let proposal = RoutineProposal.parse(card.latest.content)
-        let problem = proposal?.problem(author: card.latest.pubkey, ownerPubkey: ownerPubkey)
+        let parsedRoutine = approval.routine
+        let proposal = parsedRoutine?.routineProposal
+        let problem: String? = {
+            guard let parsedRoutine else { return nil }
+            if let serverProblem = parsedRoutine.problem { return serverProblem }
+            guard let proposal else { return "The routine proposal is not valid." }
+            return proposal.problem(author: card.latest.pubkey, ownerPubkey: ownerPubkey)
+        }()
         // "Routine created" needs the receipt a confirmed write adds to the reply;
         // a plain Approved (older client) leaves the card asking.
-        let created = proposal != nil && RoutineProposal.hasReceipt(events.map { ($0.pubkey, $0.replyTo, $0.content) },
-                                                                    requestId: card.latest.id, ownerPubkey: ownerPubkey)
+        let created = parsedRoutine?.created == true
         VStack(alignment: .leading, spacing: 8) {
             Divider().overlay(tone.fill.opacity(0.7))
             if created {
@@ -1806,3 +1803,22 @@ enum PlatformLayout {
     static let quotaMarkerWidth: CGFloat = 3
     #endif
 }
+
+#if HIVE2
+extension ParsedRoutineProposal {
+    /// Convert a server-parsed routine proposal into the validated client model used for display and signing.
+    var routineProposal: RoutineProposal? {
+        guard let repeatKind = RoutineRepeat(rawValue: schedule.repeat) else { return nil }
+        var converted = RoutineSchedule()
+        converted.repeatKind = repeatKind
+        converted.hour = schedule.hour
+        converted.minute = schedule.minute
+        converted.days = Set(schedule.days)
+        converted.everyHours = schedule.everyHours
+        converted.timeZoneId = schedule.timeZone
+        guard converted.isValid,
+              repeatKind == .hours || TimeZone(identifier: converted.timeZoneId) != nil else { return nil }
+        return RoutineProposal(name: name, schedule: converted, agentPubkey: agentPubkey.lowercased(), task: task)
+    }
+}
+#endif
