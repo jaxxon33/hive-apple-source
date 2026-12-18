@@ -1,19 +1,9 @@
 #if HIVE2
 import Foundation
 
-/// Routines from chat: an agent proposes a routine for
-/// itself in a review card. Its reply ends with four lines:
-///
-///     Routine: Check backups
-///     Every: hive-routine v1 repeat=days tz=Australia/Melbourne at=07:00 days=MON agent=<own hex>
-///     Task: check the backups and tell me if any failed
-///     Approve: create routine "Check backups"
-///
-/// The card then offers **Create routine**: one tap signs the same kind 30620
-/// definition the Jobs form makes, with the owner's key, then posts the usual
-/// `Approved:` reply. The agent can only schedule itself, in the card's own
-/// project, with a short task that tags nobody. Mirrors hive-linux
-/// src/lib/routineProposal.ts.
+/// Routines from chat: hive-api parses the agent's proposal lines and receipt;
+/// the client keeps on-device safety validation, deterministic ID derivation,
+/// idempotent creation, and YAML signing.
 struct RoutineProposal: Equatable {
     static let maxTask = 500
     static let maxName = 100
@@ -27,63 +17,19 @@ struct RoutineProposal: Equatable {
     /// The `Approve:` action that must close the proposal.
     var action: String { "create routine \"\(name)\"" }
 
-    /// The proposal in a reply, or nil when the reply has no complete,
-    /// well-formed proposal (then it stays an ordinary approval card).
-    static func parse(_ content: String) -> RoutineProposal? {
-        var fields: [String: String] = [:]
-        for raw in content.split(whereSeparator: \.isNewline) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            guard let match = line.range(of: #"^\**\s*(routine|every|task)\s*:\s*\**\s*"#,
-                                         options: [.regularExpression, .caseInsensitive]) else { continue }
-            let label = line[match].lowercased().filter(\.isLetter)
-            // The last line of each kind wins, like the Approve: line.
-            fields[label] = String(line[match.upperBound...]).trimmingCharacters(in: .whitespaces)
-        }
-        guard let name = fields["routine"], !name.isEmpty, name.count <= maxName,
-              let every = fields["every"], let schedule = RoutineSchedule(description: every),
-              let agent = agentField(every),
-              let task = fields["task"], !task.isEmpty,
-              let asked = approveLine(content) else { return nil }
-        let proposal = RoutineProposal(name: name, schedule: schedule, agentPubkey: agent, task: task)
-        guard normalized(asked) == normalized(proposal.action) else { return nil }
-        return proposal
-    }
-
-    /// The last `Approve:` line, read like ApprovalCards.action (kept here so
-    /// the signing test targets don't need the thread models).
-    private static func approveLine(_ content: String) -> String? {
-        for raw in content.split(whereSeparator: \.isNewline).reversed() {
-            let line = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "_", with: "")
-            guard let range = line.range(of: #"^approve:\s*"#, options: [.regularExpression, .caseInsensitive]) else { continue }
-            let body = String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)
-            if !body.isEmpty { return body }
-        }
-        return nil
-    }
-
-    private static func agentField(_ every: String) -> String? {
-        for part in every.split(separator: " ") where part.hasPrefix("agent=") {
-            let key = part.dropFirst("agent=".count).lowercased()
-            return isHex64(key) ? key : nil
-        }
-        return nil
-    }
-
     static func isHex64(_ value: String) -> Bool {
         value.count == 64 && value.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
-    }
-
-    /// The Approve: line is read with markdown stripped, so compare the same way.
-    private static func normalized(_ text: String) -> String {
-        text.replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "_", with: "")
-            .split(separator: " ").joined(separator: " ").lowercased()
     }
 
     /// Why Hive won't create this routine for the card's author, or nil when it may.
     func problem(author: String?, ownerPubkey: String?) -> String? {
         guard let author, Self.isHex64(author.lowercased()) else { return "Hive can't tell which agent sent this." }
         if let ownerPubkey, author.lowercased() == ownerPubkey.lowercased() { return "Only an agent can propose a routine." }
-        if author.lowercased() != agentPubkey { return "An agent can only schedule itself." }
+        if !Self.isHex64(agentPubkey.lowercased()) || author.lowercased() != agentPubkey.lowercased() { return "An agent can only schedule itself." }
+        if name.isEmpty || name.count > Self.maxName { return "The routine name is not valid." }
+        if !schedule.isValid || (schedule.repeatKind != .hours && TimeZone(identifier: schedule.timeZoneId) == nil) {
+            return "The routine schedule is not valid."
+        }
         if task.count > Self.maxTask { return "The task is longer than \(Self.maxTask) characters." }
         if task.contains("@") { return "The task can't tag anyone." }
         return nil
@@ -105,19 +51,6 @@ struct RoutineProposal: Equatable {
     /// server: `@Agent Approved: create routine "X" — routine <id>`. Only a
     /// client that confirmed the write (or found it already there) adds it.
     static func receiptNote(routineId: String) -> String { "routine \(routineId)" }
-
-    /// True when the owner's reply to this request carries the receipt for the
-    /// routine derived from it. A plain Approved reply (an older client) does not.
-    static func hasReceipt(_ replies: [(pubkey: String?, replyTo: String?, content: String)],
-                           requestId: String, ownerPubkey: String?) -> Bool {
-        guard let owner = ownerPubkey?.lowercased(), !owner.isEmpty, let id = routineId(requestId: requestId) else { return false }
-        let mark = " — \(receiptNote(routineId: id))"
-        return replies.contains { reply in
-            reply.pubkey?.lowercased() == owner && reply.replyTo == requestId
-                && reply.content.range(of: "approved:", options: .caseInsensitive) != nil
-                && reply.content.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(mark)
-        }
-    }
 
     /// How far a routine created from a card is backdated: past normal clock
     /// skew, well inside the relay's 900 s window.

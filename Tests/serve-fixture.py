@@ -105,17 +105,23 @@ quick_root, quick_ask, open_question, multi_root, multi_ask = "d" * 64, "e" * 64
 quick_owner = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
 quick_thread = dict(thread, rootId=quick_root, channelId="channel-1", channelName="channel-01",
                     rootSnippet="Quick reply fixture", lastId=quick_ask, count=2)
-quick_events = [dict(id=event_id, pubkey=f"{1:064x}", label="Other Agent 01", createdAt=now,
-                     content=text, mentionsOwner=True)
-                for event_id, text in [
-                    (open_question, "Which build?\nStatus: question"),
-                    (quick_ask, "Run the checks?\nChoices: Yes / No\nStatus: question")]]
+quick_events = [
+    dict(id=open_question, pubkey=f"{1:064x}", label="Other Agent 01", createdAt=now,
+         content="Which build?\nStatus: question", mentionsOwner=True),
+    dict(id=quick_ask, pubkey=f"{1:064x}", label="Other Agent 01", createdAt=now,
+         content="Run the checks?\nChoices: Yes / No\nStatus: question", mentionsOwner=True,
+         choices=dict(questions=[dict(prompt="Run the checks?", options=["Yes", "No"], multiple=False)], answered=False)),
+]
 # Its own thread, so every option fits above the iPhone action panel without scrolling.
 multi_thread = dict(thread, rootId=multi_root, channelId="channel-1", channelName="channel-01",
                     rootSnippet="Multiple choice fixture", lastId=multi_ask, count=1)
 multi_events = [dict(id=multi_ask, pubkey=f"{1:064x}", label="Other Agent 01", createdAt=now, mentionsOwner=True,
                      content="Two quick ones.\n\n**Which build?**\nChoices: Beta / Release\n\n"
-                             "Which devices?\nChoices (all that apply): iPhone / iPad / Mac\nStatus: question")]
+                             "Which devices?\nChoices (all that apply): iPhone / iPad / Mac\nStatus: question",
+                     choices=dict(questions=[
+                         dict(prompt="Which build?", options=["Beta", "Release"], multiple=False),
+                         dict(prompt="Which devices?", options=["iPhone", "iPad", "Mac"], multiple=True),
+                     ], answered=False))]
 
 # Routines from chat: an agent proposes a routine for itself.
 routine_fixture = bool(os.getenv("HIVE_FIXTURE_ROUTINE"))
@@ -357,7 +363,30 @@ class Handler(BaseHTTPRequestHandler):
                     time.sleep(0.6)
                 data = dict(events=settle_events, total=4, truncated=False, anchored=False)
             elif routine_fixture:
-                data = dict(ownerPubkey="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9", events=routine_events, total=len(routine_events), truncated=False)
+                plain_approved = bool(os.getenv("HIVE_FIXTURE_ROUTINE_PLAIN"))
+                routine_items = [
+                    dict(kind="message", eventId="routine-ask"),
+                    dict(kind="card", card=dict(
+                        agent="Helper",
+                        replyIds=["routine-card"],
+                        state="review",
+                        approval=dict(
+                            action='create routine "Check backups"',
+                            decision="approved" if plain_approved else None,
+                            superseded=False,
+                            routine=dict(
+                                name="Check backups",
+                                schedule=dict(repeat="days", hour=7, minute=0, days=[1], everyHours=6, timeZone="Australia/Melbourne"),
+                                agentPubkey=routine_agent,
+                                task="check the backups and tell me if any failed",
+                                routineId=None,
+                                problem=None,
+                                created=False,
+                            ),
+                        ),
+                    )),
+                ] + [dict(kind="message", eventId=e["id"]) for e in routine_events[2:]]
+                data = dict(ownerPubkey="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9", events=routine_events, items=routine_items, total=len(routine_events), truncated=False)
             else:
                 data = dict(ownerPubkey=chat_owner, events=chat_events, total=len(chat_events), truncated=False) if chat_fixture else \
                     dict(events=[dict(id="long-post", label="Codex", createdAt=now,
