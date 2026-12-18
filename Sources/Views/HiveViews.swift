@@ -110,30 +110,41 @@ struct RelativeTime: View {
 
 struct CountsBar: View {
     @Binding var path: [RootView.Route]
+    /// One short row with shorter words, for the one-line header of a phone on its side.
+    var compact = false
     @EnvironmentObject private var store: HiveStore
 
     var body: some View {
-        if store.payload != nil { counts }
+        if store.payload != nil {
+            if compact {
+                ScrollView(.horizontal) { HStack(spacing: 8) { items }.hiveFont(.footnote) }
+                    .scrollIndicators(.never)
+            } else {
+                counts
+            }
+        }
     }
 
     // Wraps rather than scrolling off the edge; empty counts other than
     // "need you" are hidden (Paul, 2026-10-09).
     private var counts: some View {
-        WrapLayout(spacing: 12) {
-            if let payload = store.payload {
-                count(payload.needsYou, .needsYou, highlight: true)
-                if payload.counts.decisions > 0 { count(payload.counts.decisions, .decisions, highlight: true) }
-                if payload.counts.done > 0 { count(payload.counts.done, .done) }
-                if payload.counts.waiting > 0 { count(payload.counts.waiting, .waiting) }
-                if let settles = payload.counts.suggestedSettles, settles > 0 { count(settles, .suggestions) }
-            }
+        WrapLayout(spacing: 12) { items }
+            .hiveFont(.callout)
+    }
+
+    @ViewBuilder private var items: some View {
+        if let payload = store.payload {
+            count(payload.needsYou, .needsYou, highlight: true)
+            if payload.counts.decisions > 0 { count(payload.counts.decisions, .decisions, highlight: true) }
+            if payload.counts.done > 0 { count(payload.counts.done, .done) }
+            if payload.counts.waiting > 0 { count(payload.counts.waiting, .waiting) }
+            if let settles = payload.counts.suggestedSettles, settles > 0 { count(settles, .suggestions) }
         }
-        .hiveFont(.callout)
     }
 
     private func count(_ value: Int, _ filter: HiveFilter, highlight: Bool = false) -> some View {
         Button { path.append(.filtered(filter)) } label: {
-            CountLabel(value: value, title: filter.title, highlight: highlight)
+            CountLabel(value: value, title: compact ? filter.shortTitle : filter.title, highlight: highlight, compact: compact)
         }
         .buttonStyle(MessageButtonStyle())
         .focusEffectDisabled()
@@ -145,15 +156,18 @@ private struct CountLabel: View {
     let value: Int
     let title: String
     let highlight: Bool
+    var compact = false
     @Environment(\.isFocused) private var focused
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: compact ? 5 : 8) {
             Text("\(value)").bold().foregroundStyle(highlight && value > 0 ? Tone.fresh.fill : .primary)
             Text(title).foregroundStyle(.secondary)
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.08)))
+        .lineLimit(1)
+        .padding(.horizontal, compact ? 9 : 12)
+        .padding(.vertical, compact ? 5 : 12)
+        .background(RoundedRectangle(cornerRadius: compact ? 9 : 12).fill(Color.primary.opacity(0.08)))
         .overlay {
             RoundedRectangle(cornerRadius: 12).stroke(focused ? Color.cyan : Color.clear, lineWidth: 3)
         }
@@ -170,6 +184,16 @@ enum HiveFilter: String, Hashable {
         case .done: return "done reports"
         case .waiting: return "waiting too long"
         case .suggestions: return "Fizz suggests settling"
+        }
+    }
+
+    /// The same, shortened for the one-line header of a phone on its side.
+    var shortTitle: String {
+        switch self {
+        case .done: return "done"
+        case .waiting: return "waiting"
+        case .suggestions: return "to settle"
+        default: return title
         }
     }
 
@@ -235,6 +259,19 @@ struct HiveHomeView: View {
     #if HIVE2 && os(iOS)
     @State private var showTalk = false
     #endif
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSize
+    #endif
+
+    /// A phone on its side has little height: the header folds into one thin line, without the
+    /// colour key and GPU bar, so the projects get most of the screen (2026-12-18).
+    private var oneLine: Bool {
+        #if os(iOS)
+        return verticalSize == .compact
+        #else
+        return false
+        #endif
+    }
 
     var body: some View {
         hiveBody
@@ -270,8 +307,8 @@ struct HiveHomeView: View {
     /// scrolls the page rather than squeezing the threads away.
     private var hiveBody: some View {
         GeometryReader { geometry in
-            let spacing: CGFloat = AppIdentity.showsTelemetry ? 10 : 24
-            let room = geometry.size.height - 2 * PlatformLayout.padding - headerHeight - spacing
+            let spacing: CGFloat = oneLine ? 8 : AppIdentity.showsTelemetry ? 10 : 24
+            let room = geometry.size.height - 2 * (oneLine ? 6 : PlatformLayout.padding) - headerHeight - spacing
             ScrollView {
                 VStack(alignment: .leading, spacing: spacing) {
                     header.background {
@@ -282,7 +319,8 @@ struct HiveHomeView: View {
                     ProjectCarouselView(path: $path, lead: $lead, covered: covered)
                         .frame(height: max(PlatformLayout.carouselHeight, room))
                 }
-                .padding(PlatformLayout.padding)
+                .padding(.horizontal, PlatformLayout.padding)
+                .padding(.vertical, oneLine ? 6 : PlatformLayout.padding)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
@@ -290,17 +328,27 @@ struct HiveHomeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: AppIdentity.showsTelemetry ? 10 : 24) {
-            HStack(spacing: PlatformLayout.headerSpacing) {
-                Text(AppIdentity.name).hiveFont(.largeTitle).bold().lineLimit(1).fixedSize()
+            HStack(spacing: oneLine ? 12 : PlatformLayout.headerSpacing) {
+                Text(AppIdentity.name).hiveFont(oneLine ? .title3 : .largeTitle).bold().lineLimit(1).fixedSize()
                 #if HIVE2
                 Button("New Thread") { showNewThread = true }
                     .hiveComposerPresentation(isPresented: $showNewThread) { NewThreadView() }
                     .disabled(store.cachedInboxAt != nil)
                 #if os(tvOS)
                 Button("Jobs") { path.append(.jobs) }.accessibilityIdentifier("jobs-open")
+                #else
+                if oneLine {
+                    Button { path.append(.jobs) } label: { Image(systemName: "clock") }
+                        .accessibilityLabel("Jobs")
+                        .accessibilityIdentifier("jobs-open")
+                }
                 #endif
                 #endif
-                Spacer()
+                if oneLine {
+                    CountsBar(path: $path, compact: true)
+                } else {
+                    Spacer()
+                }
                 Button("Next") { path.append(.deck) }
                 #if HIVE2
                 Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }
@@ -320,12 +368,14 @@ struct HiveHomeView: View {
             // swiping up from the counts or the hive has nothing to land on.
             .focusSection()
             #endif
-            #if HIVE2 && !os(tvOS)
-            Button { path.append(.jobs) } label: { Label("Jobs", systemImage: "clock") }
-                .accessibilityIdentifier("jobs-open")
-            #endif
-            CountsBar(path: $path)
-            if AppIdentity.showsTelemetry { TelemetryView() }
+            if !oneLine {
+                #if HIVE2 && !os(tvOS)
+                Button { path.append(.jobs) } label: { Label("Jobs", systemImage: "clock") }
+                    .accessibilityIdentifier("jobs-open")
+                #endif
+                CountsBar(path: $path)
+                if AppIdentity.showsTelemetry { TelemetryView() }
+            }
             if let updated = store.cachedInboxAt {
                 Text("Saved inbox · Updated \(updated, format: .relative(presentation: .named))")
                     .hiveFont(.caption)
