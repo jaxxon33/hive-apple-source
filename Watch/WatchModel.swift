@@ -15,6 +15,8 @@ final class WatchModel: ObservableObject {
 
     private let link: WatchLink
     private let host: WatchSessionHost?
+    private var isForeground = true
+    private var incomingArmed = false
     private static let storeKey = "watch.snapshot"
 
     static func make() -> WatchModel {
@@ -49,13 +51,29 @@ final class WatchModel: ObservableObject {
         accept(incoming, persisted: data)
     }
 
+    func setForeground(_ foreground: Bool) {
+        if !foreground { incomingArmed = false }
+        isForeground = foreground
+    }
+
     private func accept(_ incoming: WatchSnapshot, persisted: Data? = nil) {
         // Never go back to an older snapshot.
         if let current = snapshot, incoming.fetchedAt < current.fetchedAt { return }
+        let previousKeys = Set((snapshot?.items ?? []).map { "\($0.rootId):\($0.lastId)" })
         snapshot = incoming
         if let data = persisted ?? (try? incoming.encoded()) {
             UserDefaults.standard.set(data, forKey: Self.storeKey)
         }
+        guard isForeground else {
+            incomingArmed = false
+            return
+        }
+        guard incomingArmed else {
+            incomingArmed = true
+            return
+        }
+        let hasNew = incoming.items.contains { !previousKeys.contains("\($0.rootId):\($0.lastId)") }
+        if hasNew { WatchFeedback.play(.notification) }
     }
 
     /// Ask the phone for a fresh snapshot. Falls back to the last one; never waits forever.

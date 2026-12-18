@@ -23,10 +23,12 @@ struct SuggestedSettlementButton: View {
                         ], options: [.sortedKeys])
                         let receipt = try await client.call("/api/triage", method: "POST", payload: body, as: SettlementReceipt.self)
                         try receipt.verify(rootId: thread.rootId)
+                        FeedbackEngine.shared.play(.settled)
                         store.offerUndo("Settled", rootId: thread.rootId)
                         await store.refresh()
                     } catch {
                         self.error = error.localizedDescription
+                        FeedbackEngine.shared.play(.failed)
                         await store.refresh()
                     }
                     busy = false

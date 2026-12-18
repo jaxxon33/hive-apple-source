@@ -142,9 +142,12 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         let rootId = PushPayload.rootId(notification.request.content.userInfo)
-        let viewing = await MainActor.run { PushCenter.shared.viewingRootId }
-        switch PushForeground.presentation(rootId: rootId, viewing: viewing) {
+        let (viewing, suppressSound) = await MainActor.run {
+            (PushCenter.shared.viewingRootId, FeedbackEngine.shared.suppressesForegroundPushSound)
+        }
+        switch PushForeground.presentation(rootId: rootId, viewing: viewing, suppressSound: suppressSound) {
         case .bannerAndSound: return [.banner, .list, .sound]
+        case .bannerOnly: return [.banner, .list]
         case .listOnly: return [.list]
         }
     }
@@ -197,6 +200,7 @@ struct PushNavigation: ViewModifier {
     static func viewing(_ path: [RootView.Route]) -> String? {
         switch path.last {
         case .thread(let thread): return thread.rootId
+        case .focusedThread(let rootId, _): return rootId
         case .message(_, let rootId, _, _): return rootId
         default: return nil
         }

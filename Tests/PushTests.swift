@@ -49,5 +49,8 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(PushForeground.presentation(rootId: "aa", viewing: "bb"), .bannerAndSound)
         XCTAssertEqual(PushForeground.presentation(rootId: "aa", viewing: nil), .bannerAndSound)
         XCTAssertEqual(PushForeground.presentation(rootId: nil, viewing: nil), .bannerAndSound)
+        XCTAssertEqual(PushForeground.presentation(rootId: "aa", viewing: "aa", suppressSound: true), .listOnly)
+        XCTAssertEqual(PushForeground.presentation(rootId: "aa", viewing: "bb", suppressSound: true), .bannerOnly)
+        XCTAssertEqual(PushForeground.presentation(rootId: "aa", viewing: nil, suppressSound: true), .bannerOnly)
     }
 }

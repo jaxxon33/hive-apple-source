@@ -157,6 +157,7 @@ struct SettingsView: View {
                 Button("Restart an agent…") { showAgentRestart = true }
                     .hiveComposerPresentation(isPresented: $showAgentRestart) { AgentRestartView() }
                 AppearanceSettingsView()
+                FeedbackSettingsView()
                 #if os(iOS)
                 NotificationSettingsView()
                 #endif
@@ -167,6 +168,7 @@ struct SettingsView: View {
                 TVPosterManagementView()
                 DeviceManagementView()
                 #elseif HIVE2 && os(tvOS)
+                FeedbackSettingsView()
                 TVPostingSettingsView()
                 #endif
             }

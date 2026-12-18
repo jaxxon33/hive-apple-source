@@ -59,6 +59,8 @@ struct RootView: View {
         .onChange(of: store.baseURLString) { _, _ in path = store.needsOwnerSetup || !store.hasServer ? [] : [.settings] }
         .task {
             store.start()
+            FeedbackEngine.shared.viewingRootId = Self.viewingRootId(for: path)
+            FeedbackEngine.shared.setForeground(Self.isFeedbackForeground(scenePhase))
             #if HIVE2 && os(iOS)
             WatchBridge.shared.attach(store)
             #endif
@@ -66,9 +68,15 @@ struct RootView: View {
             store.setActivityActive(Self.showsActivity(scenePhase))
             #endif
         }
-        #if HIVE2
-        .onChange(of: scenePhase) { _, phase in store.setActivityActive(Self.showsActivity(phase)) }
-        #endif
+        .onChange(of: path) { _, next in
+            FeedbackEngine.shared.viewingRootId = Self.viewingRootId(for: next)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            FeedbackEngine.shared.setForeground(Self.isFeedbackForeground(phase))
+            #if HIVE2
+            store.setActivityActive(Self.showsActivity(phase))
+            #endif
+        }
         #if !os(tvOS)
         .overlay(alignment: .bottom) { UndoToast() }
         #endif
@@ -84,15 +92,28 @@ struct RootView: View {
       }
     }
 
-    #if HIVE2
-    /// Paul (2026-10-11): a Mac window stays on screen while another app is in
-    /// front (scene phase .inactive), so keep working rings live until it's hidden.
-    static func showsActivity(_ phase: ScenePhase) -> Bool {
+    static func viewingRootId(for path: [Route]) -> String? {
+        switch path.last {
+        case .thread(let thread): return thread.rootId
+        case .focusedThread(let rootId, _): return rootId
+        case .message(_, let rootId, _, _): return rootId
+        default: return nil
+        }
+    }
+
+    static func isFeedbackForeground(_ phase: ScenePhase) -> Bool {
         #if os(macOS)
         return phase != .background
         #else
         return phase == .active
         #endif
+    }
+
+    #if HIVE2
+    /// Paul (2026-10-11): a Mac window stays on screen while another app is in
+    /// front (scene phase .inactive), so keep working rings live until it's hidden.
+    static func showsActivity(_ phase: ScenePhase) -> Bool {
+        isFeedbackForeground(phase)
     }
     #endif
 }
@@ -660,7 +681,7 @@ struct ThreadView: View {
                 HStack {
                     Text("Sending \(pending.summary) to \(pending.event.label)…")
                     Spacer(minLength: 8)
-                    Button("Undo") { quickReplies.undo() }
+                    Button("Undo") { quickReplies.undo(userInitiated: true) }
                         .accessibilityIdentifier("quick-reply-undo")
                 }
                 .hiveFont(.callout)
