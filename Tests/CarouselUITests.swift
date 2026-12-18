@@ -85,6 +85,14 @@ final class CarouselUITests: XCTestCase {
         let app = launch()
         let project = app.buttons["project-zulu"]
         XCTAssertTrue(project.waitForExistence(timeout: 20))
+        // The header is one thin line: counts beside the title and Settings, no colour key or GPU bar.
+        let needYou = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "need you")).firstMatch
+        XCTAssertTrue(wait { needYou.exists && needYou.isHittable })
+        XCTAssertEqual(needYou.frame.midY, app.buttons["Settings"].frame.midY, accuracy: 8, "Counts share the title line")
+        XCTAssertTrue(app.buttons["jobs-open"].isHittable)
+        XCTAssertFalse(app.staticTexts["Needs attention"].exists)
+        XCTAssertTrue(app.buttons["thread-old-root"].isHittable, "The first thread shows without scrolling")
+        XCTAssertLessThan(app.buttons["all-projects"].frame.minY, app.windows.firstMatch.frame.height * 0.3)
         // The page scrolls up to the projects instead of squeezing them.
         for _ in 0..<4 where !app.buttons["thread-old-root"].isHittable { app.swipeUp() }
         XCTAssertTrue(app.buttons["thread-old-root"].isHittable)
