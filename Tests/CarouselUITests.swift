@@ -89,6 +89,7 @@ final class CarouselUITests: XCTestCase {
         for _ in 0..<4 where !app.buttons["thread-old-root"].isHittable { app.swipeUp() }
         XCTAssertTrue(app.buttons["thread-old-root"].isHittable)
         XCTAssertGreaterThanOrEqual(app.scrollViews["project-carousel"].frame.height, 200)
+        assertTabsBesideAllProjects(app)
         attach(app, "iPhone landscape carousel")
     }
 
@@ -103,11 +104,25 @@ final class CarouselUITests: XCTestCase {
         let lane = app.scrollViews["project-carousel"].frame
         for id in ["zulu", "bravo"] { XCTAssertTrue(lane.insetBy(dx: -1, dy: -1).contains(app.buttons["project-\(id)"].frame), id) }
         XCTAssertFalse(app.buttons["Previous projects"].isEnabled)
+        assertTabsBesideAllProjects(app)
+        XCTAssertTrue(app.buttons["tab-zulu"].isSelected && app.buttons["tab-bravo"].isSelected, "Every project on screen is highlighted")
+        XCTAssertFalse(app.buttons["tab-echo"].isSelected)
         attach(app, "iPad carousel")
         app.buttons["Next projects"].tap()
         XCTAssertTrue(wait { range.label.hasSuffix("5 of 5") })
         XCTAssertFalse(app.buttons["Next projects"].isEnabled)
         XCTAssertTrue(app.buttons["thread-echo-0"].isHittable)
+        XCTAssertTrue(wait { app.buttons["tab-echo"].isSelected && !app.buttons["tab-zulu"].isSelected })
+
+        // A tab already on screen moves nothing; one off screen brings its project in.
+        let last = range.label
+        app.buttons["tab-echo"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(range.label, last)
+        app.buttons["tab-zulu"].tap()
+        XCTAssertTrue(wait { range.label.hasPrefix("1–") && app.buttons["tab-zulu"].isSelected })
+        app.buttons["Next projects"].tap()
+        XCTAssertTrue(wait { range.label.hasSuffix("5 of 5") })
         attach(app, "iPad carousel last page")
 
         // Keyboard: left and right browse, down and Return open a thread. An iPad wakes on the first key.
@@ -177,6 +192,14 @@ final class CarouselUITests: XCTestCase {
         app.typeKey("\n", modifierFlags: [])
         XCTAssertTrue(app.staticTexts["Codex"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertFalse(range.exists)
+    }
+
+    /// The project names sit on one line with All projects, as on a phone held upright.
+    @MainActor private func assertTabsBesideAllProjects(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let all = app.buttons["all-projects"].frame, tab = app.buttons["tab-zulu"].frame
+        XCTAssertFalse(tab.isEmpty, "tab-zulu", file: file, line: line)
+        XCTAssertEqual(all.midY, tab.midY, accuracy: 6, "Tabs share the All projects row", file: file, line: line)
+        XCTAssertLessThan(tab.maxY, app.scrollViews["project-carousel"].frame.minY + 1, file: file, line: line)
     }
 
     private func activity(_ query: String) async throws {
