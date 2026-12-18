@@ -54,6 +54,20 @@ final class CarouselUITests: XCTestCase {
         XCTAssertTrue(card.isHittable)
     }
 
+    @MainActor func testHeaderKeepsNewThreadAndJobsOnTheTitleLine() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch()
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(app.buttons["tab-zulu"].waitForExistence(timeout: 20))
+        // New Thread and Jobs are icons beside the title, so Jobs has no row of its own (2026-12-18).
+        for button in [app.buttons["New Thread"].firstMatch, app.buttons["jobs-open"], app.buttons["Next"]] {
+            XCTAssertTrue(wait { button.exists && button.isHittable }, button.debugDescription)
+            XCTAssertEqual(button.frame.midY, settings.frame.midY, accuracy: 8, "\(button.label) shares the title line")
+        }
+        XCTAssertLessThanOrEqual(settings.frame.maxX, app.windows.firstMatch.frame.maxX, "Settings fits on screen")
+        attach(app, "Header in portrait")
+    }
+
     @MainActor func testAllProjectsReachesEveryProject() {
         XCUIDevice.shared.orientation = .portrait
         let app = launch()
