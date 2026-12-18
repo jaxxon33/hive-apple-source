@@ -3,8 +3,9 @@ import SwiftUI
 import GameController
 #endif
 
-/// Home's projects: whole columns side by side, or on a phone one project at a time with tabs
-/// and a swipe (2026-12-16, replacing the hexagons). Threads open straight from here.
+/// Home's projects: whole columns side by side, or on a phone one project at a time, with the
+/// project names as tabs beside All projects and Desktop (2026-12-16, replacing the hexagons;
+/// tabs on every screen but the TV since 2026-12-18). Threads open straight from here.
 struct ProjectCarouselView: View {
     @EnvironmentObject private var store: HiveStore
     @Environment(\.hiveTextScale) private var textScale
@@ -37,11 +38,17 @@ struct ProjectCarouselView: View {
         let gap = CardLayout.columnGap
         let fit = ProjectCarousel.columnsThatFit(width: width, minimum: CardLayout.columnWidth(textScale: textScale, typeSize: typeSize), gap: gap)
         let single = fit == 1
+        #if os(tvOS)
+        // The remote moves through a toolbar and one heading per column.
+        let tabbed = single
+        #else
+        let tabbed = true
+        #endif
         let columns = max(1, min(fit, ids.count))
         let columnWidth = max(1, (width - CGFloat(columns - 1) * gap) / CGFloat(columns))
         let first = max(0, min(ids.count - columns, lead.flatMap(ids.firstIndex) ?? 0))
         return VStack(alignment: .leading, spacing: CardLayout.gap) {
-            if single { tabs(home, first: first) } else { toolbar(home, first: first, columns: columns) }
+            if tabbed { tabs(home, first: first, columns: columns) } else { toolbar(home, first: first, columns: columns) }
             if home.open.isEmpty {
                 if store.payload != nil {
                     Text(store.channels.isEmpty ? "No projects yet. Create one with New Thread." : "Nothing open. Every thread is settled or snoozed.")
@@ -49,7 +56,7 @@ struct ProjectCarouselView: View {
                 }
                 Spacer(minLength: 0)
             } else {
-                lane(home.open, columnWidth: columnWidth, single: single)
+                lane(home.open, columnWidth: columnWidth, single: single, tabbed: tabbed)
             }
         }
         .onChange(of: ids, initial: true) { old, new in
@@ -94,12 +101,12 @@ struct ProjectCarouselView: View {
 
     // MARK: - Columns
 
-    private func lane(_ projects: [TriageChannel], columnWidth: CGFloat, single: Bool) -> some View {
+    private func lane(_ projects: [TriageChannel], columnWidth: CGFloat, single: Bool, tabbed: Bool) -> some View {
         ScrollViewReader { scroller in
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: CardLayout.columnGap) {
                     ForEach(projects) { channel in
-                        ProjectColumn(channel: channel, single: single, cursor: cursor, path: $path)
+                        ProjectColumn(channel: channel, single: single, tabbed: tabbed, cursor: cursor, path: $path)
                             .frame(width: columnWidth)
                             .id(channel.id)
                     }
@@ -162,25 +169,34 @@ struct ProjectCarouselView: View {
         #endif
     }
 
-    private func tabs(_ home: HomeProjects, first: Int) -> some View {
-        HStack(spacing: CardLayout.gap) {
+    /// The phone's row on every screen but the TV: icons, then one tab per project. The tabs of
+    /// the projects on screen are highlighted.
+    private func tabs(_ home: HomeProjects, first: Int, columns: Int) -> some View {
+        let showing = first..<first + columns
+        return HStack(spacing: CardLayout.gap) {
             allProjects(titled: false)
             desktop(titled: false)
             ScrollViewReader { scroller in
                 ScrollView(.horizontal) {
                     HStack(spacing: 2) {
                         ForEach(Array(home.open.enumerated()), id: \.element.id) { index, channel in
-                            Button { show(channel.id) } label: {
+                            Button {
+                                // Move no further than needed to bring the project on screen.
+                                let target = min(max(0, home.open.count - columns),
+                                                 ProjectCarousel.firstShowing(selected: index, first: first, visible: columns))
+                                if target != first { show(home.open[target].id) }
+                            } label: {
                                 HStack(spacing: 6) {
                                     Text(channel.channelType == "dm" ? channel.title : channel.channelName).fontWeight(.semibold)
                                     ProjectCounts(channel: channel)
                                 }
                             }
-                            .buttonStyle(CarouselButtonStyle(fill: index == first ? CardLayout.cardFill : nil,
-                                                             ink: index == first ? .primary : .secondary, outlined: index == first))
+                            .buttonStyle(CarouselButtonStyle(fill: showing.contains(index) ? CardLayout.cardFill : nil,
+                                                             ink: showing.contains(index) ? .primary : .secondary,
+                                                             outlined: showing.contains(index)))
                             .accessibilityLabel(channel.title)
                             .accessibilityValue(store.accessibilitySummary(of: channel))
-                            .accessibilityAddTraits(index == first ? .isSelected : [])
+                            .accessibilityAddTraits(showing.contains(index) ? .isSelected : [])
                             .accessibilityIdentifier("tab-\(channel.channelId)")
                             .id(channel.id)
                         }
@@ -189,13 +205,39 @@ struct ProjectCarouselView: View {
                 }
                 .scrollIndicators(.never)
                 .onChange(of: first) { _, index in
-                    guard home.open.indices.contains(index) else { return }
-                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { scroller.scrollTo(home.open[index].id, anchor: .center) }
+                    // The middle of the projects on screen.
+                    let middle = min(home.open.count - 1, index + (columns - 1) / 2)
+                    guard home.open.indices.contains(middle) else { return }
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { scroller.scrollTo(home.open[middle].id, anchor: .center) }
                 }
             }
+            #if !os(tvOS)
+            if columns > 1 && home.open.count > columns { pager(home.open, first: first, columns: columns) }
+            #endif
         }
         .hiveFont(.callout)
     }
+
+    #if !os(tvOS)
+    /// A mouse cannot swipe: arrows page through whole projects.
+    private func pager(_ projects: [TriageChannel], first: Int, columns: Int) -> some View {
+        HStack(spacing: CardLayout.gap) {
+            Text(ProjectCarousel.rangeLabel(first: first, visible: columns, total: projects.count))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityIdentifier("project-range")
+            Button { page(-1, projects, first: first, columns: columns) } label: { Image(systemName: "chevron.left") }
+                .buttonStyle(CarouselButtonStyle())
+                .disabled(first == 0)
+                .accessibilityLabel("Previous projects")
+            Button { page(1, projects, first: first, columns: columns) } label: { Image(systemName: "chevron.right") }
+                .buttonStyle(CarouselButtonStyle())
+                .disabled(first + columns >= projects.count)
+                .accessibilityLabel("Next projects")
+        }
+    }
+    #endif
 
     private func allProjects(titled: Bool) -> some View {
         Button { path.append(.projects) } label: {
@@ -304,6 +346,8 @@ private struct ProjectColumn: View {
     @EnvironmentObject private var store: HiveStore
     let channel: TriageChannel
     let single: Bool
+    /// The project's name is on its tab, so the heading only links to its tools.
+    let tabbed: Bool
     let cursor: String?
     @Binding var path: [RootView.Route]
     #if !os(tvOS)
@@ -368,19 +412,19 @@ private struct ProjectColumn: View {
     private func header(_ count: Int) -> some View {
         Button { path.append(.channel(channel)) } label: {
             HStack(spacing: 8) {
-                if single {
+                if tabbed {
                     Text("\(count) open \(count == 1 ? "thread" : "threads") · Project tools").foregroundStyle(Tone.inFlight.ink)
                 } else {
                     Text(channel.title).hiveFont(CardLayout.title).bold()
                     ProjectCounts(channel: channel)
                     Spacer(minLength: 0)
                 }
-                Image(systemName: "chevron.right").foregroundStyle(single ? Tone.inFlight.ink : .secondary)
+                Image(systemName: "chevron.right").foregroundStyle(tabbed ? Tone.inFlight.ink : .secondary)
             }
         }
         .hiveFont(CardLayout.detail)
         .buttonStyle(CarouselButtonStyle(fill: nil))
-        .accessibilityLabel(single ? "\(channel.title) project tools" : channel.title)
+        .accessibilityLabel(tabbed ? "\(channel.title) project tools" : channel.title)
         .accessibilityValue(store.accessibilitySummary(of: channel))
         .accessibilityIdentifier("project-\(channel.channelId)")
         .padding(.top, single ? 0 : 6)
