@@ -261,7 +261,17 @@ struct HiveHomeView: View {
     #endif
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSize
+    @Environment(\.horizontalSizeClass) private var horizontalSize
     #endif
+
+    /// An upright phone: the title row holds seven controls, so they sit a little closer.
+    private var narrow: Bool {
+        #if os(iOS)
+        return horizontalSize == .compact
+        #else
+        return false
+        #endif
+    }
 
     /// A phone on its side has little height: the header folds into one thin line, without the
     /// colour key and GPU bar, so the projects get most of the screen (2026-12-18).
@@ -328,20 +338,23 @@ struct HiveHomeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: AppIdentity.showsTelemetry ? 10 : 24) {
-            HStack(spacing: oneLine ? 12 : PlatformLayout.headerSpacing) {
+            HStack(spacing: oneLine || narrow ? 12 : PlatformLayout.headerSpacing) {
                 Text(AppIdentity.name).hiveFont(oneLine ? .title3 : .largeTitle).bold().lineLimit(1).fixedSize()
                 #if HIVE2
+                #if os(tvOS)
                 Button("New Thread") { showNewThread = true }
                     .hiveComposerPresentation(isPresented: $showNewThread) { NewThreadView() }
                     .disabled(store.cachedInboxAt != nil)
-                #if os(tvOS)
                 Button("Jobs") { path.append(.jobs) }.accessibilityIdentifier("jobs-open")
                 #else
-                if oneLine {
-                    Button { path.append(.jobs) } label: { Image(systemName: "clock") }
-                        .accessibilityLabel("Jobs")
-                        .accessibilityIdentifier("jobs-open")
-                }
+                // New Thread and Jobs are icons beside the title, so Jobs needs no row of its own (2026-12-18).
+                Button { showNewThread = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("New Thread")
+                    .hiveComposerPresentation(isPresented: $showNewThread) { NewThreadView() }
+                    .disabled(store.cachedInboxAt != nil)
+                Button { path.append(.jobs) } label: { Image(systemName: "clock") }
+                    .accessibilityLabel("Jobs")
+                    .accessibilityIdentifier("jobs-open")
                 #endif
                 #endif
                 if oneLine {
@@ -369,10 +382,6 @@ struct HiveHomeView: View {
             .focusSection()
             #endif
             if !oneLine {
-                #if HIVE2 && !os(tvOS)
-                Button { path.append(.jobs) } label: { Label("Jobs", systemImage: "clock") }
-                    .accessibilityIdentifier("jobs-open")
-                #endif
                 CountsBar(path: $path)
                 if AppIdentity.showsTelemetry { TelemetryView() }
             }
