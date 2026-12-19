@@ -1,8 +1,8 @@
 import SwiftUI
 import QuartzCore
 
-/// Every agent tile is the same size so a row of them reads as a grid
-/// (Paul, 2026-10-11). Containers use `width` to lay them out.
+/// Every agent tile is the same size so a row of them reads as a grid.
+/// Containers use `width` to lay them out.
 enum AgentTile {
     static func width(scale: CGFloat = 1) -> CGFloat {
         #if os(tvOS)
@@ -155,7 +155,7 @@ private struct AgentQuotaRing: View {
 }
 
 /// White with a dark edge so it shows on any fill. It crosses the ring and
-/// sticks out past both edges (Paul, 2026-12-16).
+/// sticks out past both edges.
 private struct PaceTick: View {
     let fraction: Double
     var body: some View {

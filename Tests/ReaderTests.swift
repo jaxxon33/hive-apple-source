@@ -28,7 +28,7 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(subject.label, "Long post reader fixture")
         XCTAssertGreaterThan(subject.frame.minX, post.frame.maxX)
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'continued'")).firstMatch.exists)
-        // Paul (2026-11-07): with many reply tiles the side column grew past
+        // With many reply tiles the side column grew past
         // the screen and took the reader with it, hiding the last message.
         let screen = app.windows.firstMatch.frame
         let threadScroll = app.scrollViews.containing(.button, identifier: "message-long-post").firstMatch

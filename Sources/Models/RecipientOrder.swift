@@ -1,6 +1,6 @@
 import Foundation
 
-/// Agents Paul sends to most come first, then A–Z (Paul, 2026-10-09).
+/// Most-messaged agents come first, then A–Z.
 /// The server's counts cover every device and thread replies; this device's
 /// counts are the fallback for older servers.
 enum RecipientOrder {

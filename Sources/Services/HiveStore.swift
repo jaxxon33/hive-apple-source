@@ -199,15 +199,15 @@ final class HiveStore: ObservableObject {
         #endif
     }
 
-    /// Needs Paul now: an ask, a due follow-up, or recent.
+    /// Needs attention now: an ask, a due follow-up, or recent.
     func isFresh(_ thread: TriageThread) -> Bool {
         if thread.isAsk { return true }
         if let due = thread.followUp.flatMap(Dates.parse), due <= Date() { return true }
         return Dates.isRecent(thread.lastAt)
     }
 
-    /// Every thread Paul has not settled or snoozed, however old: nothing open
-    /// may hide behind a coloured project hex (Paul, 2026-10-11).
+    /// Every thread not settled or snoozed, however old: nothing open
+    /// may hide behind a coloured project hex.
     func isLive(_ thread: TriageThread) -> Bool {
         thread.status == .needsYou || thread.status == .inFlight
     }
@@ -365,8 +365,8 @@ final class HiveStore: ObservableObject {
     #endif
 
     /// The pairing in progress. It lives here, not in SettingsView, so leaving
-    /// or redrawing Settings never cancels the wait for approval (Paul hit that
-    /// on m5, 2026-11-04: codes vanished before he could see them).
+    /// or redrawing Settings never cancels the wait for approval
+    /// (otherwise pairing codes could vanish before being confirmed).
     @Published private(set) var pairing: PairingStart?
     @Published private(set) var pairingError: String?
     private var pairingTask: Task<Void, Never>?

@@ -6,12 +6,12 @@ final class PushTests: XCTestCase {
     }
 
     func testRegistrationBody() {
-        let reg = PushRegistration(token: "ab12", environment: .sandbox, deviceName: "Paul’s iPhone")
+        let reg = PushRegistration(token: "ab12", environment: .sandbox, deviceName: "Owner’s iPhone")
         let body = reg.body
         XCTAssertEqual(Set(body.keys), ["token", "environment", "deviceName"])
         XCTAssertEqual(body["token"] as? String, "ab12")
         XCTAssertEqual(body["environment"] as? String, "sandbox")
-        XCTAssertEqual(body["deviceName"] as? String, "Paul’s iPhone")
+        XCTAssertEqual(body["deviceName"] as? String, "Owner’s iPhone")
         XCTAssertEqual(PushRegistration.unregisterBody(token: "ab12") as? [String: String], ["token": "ab12"])
     }
 

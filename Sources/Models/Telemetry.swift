@@ -115,7 +115,7 @@ struct UsageMetric: Decodable {
     }
 
     /// From here the chip also shows when the quota resets. The colour stays
-    /// on pace: Paul uses every last token (2026-10-09).
+    /// on pace: high usage is normal up to the window reset.
     static let nearlyUsed = 90.0
 
     func resetCountdown(at now: Date) -> String? {
@@ -174,7 +174,7 @@ struct AgentTilesPayload: Decodable, Equatable {
     }
 }
 
-/// What the ring round an agent's badge shows. Paul (2026-12-14): the
+/// What the ring round an agent's badge shows: the
 /// share of its pool already used, like the Quota Monitor bars, with a white
 /// tick at how far through the window we are (`pace`, 0–1, when known).
 /// A red ring while the pool is blocked. Free local models and unknown pools

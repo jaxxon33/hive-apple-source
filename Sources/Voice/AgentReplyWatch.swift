@@ -1,8 +1,7 @@
 import Foundation
 
-// Foundation only. After Paul sends a message he dictated, which of the agents'
-// posts in that thread is the answer to read aloud (Paul, 2026-11-27: "talk
-// directly to agents in Hive using voice").
+// Foundation only. After the user sends a dictated message, decides which agent
+// post in that thread is the answer to read aloud.
 //
 // Rules agreed in #buzz-ui:
 // - Only the agents the message went to count, and only posts after his message.
@@ -10,8 +9,8 @@ import Foundation
 //   A post without one is an answer once the agent has stopped working on the
 //   thread and has been quiet for `settle` seconds; until then it is progress.
 // - It plays by itself only when the voice message started the thread (so every
-//   reply in it answers Paul), when the post replies to his message, or when it
-//   mentions him. Anything else waits for Paul to press Play.
+//   reply in it answers the owner), when the post replies to that message, or when it
+//   mentions the owner. Anything else waits for the user to press Play.
 
 struct AgentReplyWatch: Equatable {
     struct Agent: Equatable {
@@ -42,7 +41,7 @@ struct AgentReplyWatch: Equatable {
     let sentEventId: String
     let sentAt: Date
     let agents: [Agent]
-    /// The thread was started by an earlier voice message, so its replies answer Paul too.
+    /// The thread was started by an earlier voice message, so its replies answer the owner too.
     var voiceThread = false
 
     /// Quiet time after an agent's last post before a post without a Status line counts as its answer.
@@ -99,7 +98,7 @@ struct AgentReplyWatch: Equatable {
 }
 
 extension VoiceText {
-    /// Sentences read before Paul asks for more.
+    /// Sentences read before the user asks for more.
     static let openingSentences = 3
     static let openingLimit = 400
 

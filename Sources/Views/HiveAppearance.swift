@@ -5,7 +5,7 @@ import UIKit
 import AppKit
 #endif
 
-/// Paul (2026-10-30): dark is hard to read outdoors. Dark stays the default;
+/// Light mode helps outdoors while dark stays the default;
 /// Apple TV is always dark.
 enum HiveAppearance: String, CaseIterable, Identifiable {
     case dark, light, system

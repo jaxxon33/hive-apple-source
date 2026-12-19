@@ -36,7 +36,7 @@ final class ComposerTests: XCTestCase {
         shot.name = "Attachment picker without signing"; shot.lifetime = .keepAlways; add(shot)
     }
 
-    /// Paul (2026-11-27): talk to agents by voice. The composer offers Speak beside the attachments.
+    /// Voice input: the composer offers Speak beside the attachments.
     func testComposerOffersSpeak() {
         let app = XCUIApplication()
         app.launchArguments = ["-baseURL", "http://127.0.0.1:18762",
@@ -127,7 +127,7 @@ final class ComposerTests: XCTestCase {
         app.buttons["Close"].tap()
     }
 
-    /// Paul (2026-11-07): turning the phone closed an open reply, because the
+    /// Rotating the phone must not close an open reply when the
     /// bottom bar that presented it was replaced by the side column.
     func testOpenReplySurvivesRotation() {
         let app = XCUIApplication()
@@ -215,7 +215,7 @@ final class ComposerTests: XCTestCase {
         app.buttons["Close"].tap()
     }
 
-    // Paul (2026-11-20): add someone who is not in the project from the recipient tiles.
+    // Add someone who is not in the project from the recipient tiles.
     func testAddPeopleTileOpensPickerFromComposer() {
         let app = XCUIApplication()
         app.launchArguments = ["-baseURL", "http://127.0.0.1:18762",
@@ -258,7 +258,7 @@ final class ComposerTests: XCTestCase {
         // No key is installed and no production endpoint is contacted.
     }
 
-    // Paul (2026-11-20): the text box's own Paste (long-press menu, hardware Cmd+V) attaches clipboard images.
+    // The text box's own Paste (long-press menu, hardware Cmd+V) attaches clipboard images.
     func testLongPressPasteAttachesClipboardImage() {
         let (app, editor) = openReplyWithPNGOnClipboard()
         editor.press(forDuration: 1.2)

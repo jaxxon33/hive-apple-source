@@ -11,19 +11,19 @@ final class TVPostingPermissionTests: XCTestCase {
         let decoded = try JSONDecoder().decode(ChatConfig.self, from: bytes)
         XCTAssertTrue(decoded.postingAliases.isEmpty)
         XCTAssertThrowsError(try TVPostingPermission.identity(pubkey: tv, config: decoded,
-            members: [ChannelMember(pubkey: tv, role: "member", label: "Paul (TV)")]))
+            members: [ChannelMember(pubkey: tv, role: "member", label: "Owner (TV)")]))
     }
     func testApprovalAndMembershipAreBothRequired() throws {
-        let member = ChannelMember(pubkey: tv, role: "member", label: "Paul (TV)")
+        let member = ChannelMember(pubkey: tv, role: "member", label: "Owner (TV)")
         XCTAssertThrowsError(try TVPostingPermission.identity(pubkey: tv, config: config(), members: [member]))
         XCTAssertThrowsError(try TVPostingPermission.identity(pubkey: tv, config: config([tv]), members: []))
         XCTAssertEqual(try TVPostingPermission.identity(pubkey: tv, config: config([tv]), members: [member]), tv)
         XCTAssertThrowsError(try TVPostingPermission.identity(pubkey: owner, config: config([owner]),
-            members: [ChannelMember(pubkey: owner, role: "owner", label: "Paul")]))
+            members: [ChannelMember(pubkey: owner, role: "owner", label: "Owner")]))
     }
     func testMultipleTVsAndRevocationStayIndependent() throws {
         let other = String(repeating: "c", count: 64)
-        let members = [tv, other].map { ChannelMember(pubkey: $0, role: "member", label: "Paul (TV)") }
+        let members = [tv, other].map { ChannelMember(pubkey: $0, role: "member", label: "Owner (TV)") }
         XCTAssertEqual(try TVPostingPermission.identity(pubkey: other, config: config([tv, other]), members: members), other)
         XCTAssertThrowsError(try TVPostingPermission.identity(pubkey: tv, config: config([other]), members: members))
         XCTAssertEqual(try TVPostingPermission.identity(pubkey: other, config: config([other]), members: members), other)

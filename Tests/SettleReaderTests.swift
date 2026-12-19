@@ -81,7 +81,7 @@ final class SettleReaderTests: XCTestCase {
         let undo = app.buttons["undo-triage"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         undo.tap()
-        let reopened = expectation(description: "Thread needs Paul again")
+        let reopened = expectation(description: "Thread needs attention again")
         func poll(_ tries: Int) {
             URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:18764/api/triage")!) { data, _, _ in
                 let payload = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
@@ -100,7 +100,7 @@ final class SettleReaderTests: XCTestCase {
     }
 
     #if !os(tvOS)
-    /// Paul (2026-10-17): with nothing read yet, a thread opens at its newest message.
+    /// With nothing read yet, a thread opens at its newest message.
     func testThreadOpensAtNewestWhenNothingIsRead() throws {
         let reset = expectation(description: "Reset isolated fixture")
         URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:18764/test/reset")!) { _, _, error in

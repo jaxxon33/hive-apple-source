@@ -85,13 +85,13 @@ struct ComposerView: View {
     #if os(iOS) || os(macOS)
     @State private var showAddPeople = false
     #endif
-    // The message box takes focus when the composer opens (Paul, 2026-10-07).
+    // The message box takes focus when the composer opens.
     @FocusState private var messageFocused: Bool
     #if os(iOS)
     @State private var editorFocused = false
     #endif
     #if HIVE2 && os(iOS)
-    /// Paul (2026-11-27): talk to agents by voice. Dictation is on-device only.
+    /// Talk to agents by voice. Dictation is on-device only.
     @State private var listener: VoiceListener?
     @State private var dictationTask: Task<Void, Never>?
     @State private var usedVoice = false
@@ -181,8 +181,8 @@ struct ComposerView: View {
                     Text("Select the message field, then use the remote’s dictation button or your iPhone keyboard.")
                         .hiveFont(.caption).foregroundStyle(.secondary)
                     #elseif os(iOS)
-                    // A UIKit text box, so long-press Paste and Cmd+V can attach clipboard images (Paul, 2026-11-20).
-                    // Hardware Return sends; Shift-Return and the on-screen Return keep the new line (Paul, 2026-10-15).
+                    // A UIKit text box, so long-press Paste and Cmd+V can attach clipboard images.
+                    // Hardware Return sends; Shift-Return and the on-screen Return keep the new line.
                     ComposerTextView(text: $text, focused: $editorFocused, isEnabled: !(busy || pending != nil),
                                      onReturn: { guard canSend else { return false }; send(); return true },
                                      onPasteImages: { providers in Task { await importPastedImages(providers) } })
@@ -194,7 +194,7 @@ struct ComposerView: View {
                         .focused($messageFocused)
                         .accessibilityLabel("Message text")
                         .disabled(busy || pending != nil)
-                        // Return from a hardware keyboard sends; Shift-Return keeps the new line (Paul, 2026-10-15).
+                        // Return from a hardware keyboard sends; Shift-Return keeps the new line.
                         // The on-screen keyboard never reaches onKeyPress, so its Return stays a new line.
                         .onKeyPress(.return, phases: .down) { press in
                             guard press.modifiers.isDisjoint(with: [.shift, .option, .command, .control]),
@@ -215,7 +215,7 @@ struct ComposerView: View {
                         .disabled(busy || pending != nil)
                         #endif
                         #if os(iOS)
-                        // One button for camera and library (Paul, 2026-10-27); the system photo
+                        // One button for camera and library; the system photo
                         // picker has no camera tile, so the choice is a menu.
                         if CameraCapture.isAvailable {
                             Menu {
@@ -279,7 +279,7 @@ struct ComposerView: View {
                             .disabled(busy || pending != nil)
                         }
                         #if os(iOS) || os(macOS)
-                        // Paul (2026-11-20): reach people who are not in the project yet from the tiles.
+                        // Reach people who are not in the project yet from the tiles.
                         if loaded && !isDirectMessage {
                             Button { showAddPeople = true } label: {
                                 Label("Add people", systemImage: "person.badge.plus")
@@ -349,7 +349,7 @@ struct ComposerView: View {
                         }
                     }
                 }
-                // Send sits at the top so the keyboard never hides it (Paul, 2026-10-11).
+                // Send sits at the top so the keyboard never hides it.
                 ToolbarItem(placement: .confirmationAction) {
                     Button(pending == nil ? "Send" : "Retry Send") { send() }
                         .buttonStyle(.borderedProminent).disabled(!canSend)
@@ -512,7 +512,7 @@ struct ComposerView: View {
         dismiss()
     }
     #if !os(tvOS)
-    /// `preview` is the id of a staged image; its thumbnail shows before Send (Paul, 2026-11-22).
+    /// `preview` is the id of a staged image; its thumbnail shows before Send.
     private func attachmentRow(name: String, size: Int, image: Bool, preview: String? = nil, remove: @escaping () -> Void) -> some View {
         HStack {
             if let preview {
@@ -580,7 +580,7 @@ struct ComposerView: View {
     }
 
     /// Attaches clipboard images from the message box's own Paste (long-press menu, Cmd+V) through the
-    /// same prepare/stage pipeline as the pickers. The separate Paste Image button was removed (Paul, 2026-11-24).
+    /// same prepare/stage pipeline as the pickers (instead of a separate Paste Image button).
     @MainActor private func importPastedImages(_ providers: [NSItemProvider]) async {
         guard !busy, pending == nil else { return }
         busy = true; preparing = true; error = nil
@@ -789,7 +789,7 @@ struct ComposerView: View {
 
 #if os(iOS)
 /// The iOS message box. SwiftUI's TextEditor only pastes text: long-press Paste and Cmd+V did nothing
-/// with an image on the clipboard (Paul, 2026-11-20). This UITextView hands clipboard images to the
+/// with an image on the clipboard. This UITextView hands clipboard images to the
 /// composer's attachment pipeline and leaves every text paste to UIKit.
 private struct ComposerTextView: UIViewRepresentable {
     @Binding var text: String

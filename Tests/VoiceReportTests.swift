@@ -51,7 +51,7 @@ final class VoiceReportTests: XCTestCase {
         XCTAssertEqual(VoiceReport.headline(item(try thread("d", kind: "done"))), "Codex in ui design reports it is done")
         XCTAssertEqual(VoiceReport.headline(item(try thread("u", kind: nil))), "Codex in ui design posted an update")
 
-        let dm = item(try thread("dm", channel: "paul", type: "dm"))
+        let dm = item(try thread("dm", channel: "owner", type: "dm"))
         XCTAssertEqual(VoiceReport.headline(dm), "Codex in a direct message asks you a question")
 
         XCTAssertEqual(item(try thread("anon", label: "")).who, "Someone")

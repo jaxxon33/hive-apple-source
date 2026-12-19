@@ -103,7 +103,7 @@ final class AgentReplyPlayer: ObservableObject {
     }
 
     private func apply(_ decision: AgentReplyWatch.Decision) {
-        // Never interrupt speech, or replace an answer Paul hasn't heard yet.
+        // Never interrupt speech, or replace an answer the user hasn't heard yet.
         switch state {
         case .speaking, .ready: return
         default: break

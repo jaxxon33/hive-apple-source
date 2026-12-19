@@ -132,7 +132,7 @@ struct SettingsView: View {
                         .hiveFont(.caption).foregroundStyle(.secondary)
                 }
                 // Directly under Connect: a narrow window stacks the columns, and the
-                // code used to land below every other setting (Paul, 2026-11-04).
+                // code used to land below every other setting.
                 if let pairing = store.pairing, store.scope == nil {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(AppIdentity.showsTelemetry ? pairingHint : "Approve Buzz access on your signed-in iPhone: scan this code, or open /hive and enter")
