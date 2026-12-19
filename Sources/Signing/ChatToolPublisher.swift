@@ -6,7 +6,7 @@ import Foundation
 @MainActor enum ChatToolPublisher {
     static func publish(baseURL: URL, config: ChatConfig, signer: AuthorizedSigner,
                         identity: String, action: String, kind: Int, tags: [[String]], content: String,
-                        oneAnswer: Bool = false) async throws {
+                        oneAnswer: Bool = false, onSigned: (() -> Void)? = nil) async throws {
         let storageKey = try ChatTools.actionKey(baseURL: baseURL, identity: identity, action: action,
             kind: kind, tags: tags, content: oneAnswer ? "" : content)
         let previous = UserDefaults.standard.data(forKey: storageKey)
@@ -25,6 +25,7 @@ import Foundation
                 try await signer.sign(kind: stored.kind, tags: stored.tags, content: stored.content)
             })
         } else { event = try await signer.sign(kind: kind, tags: tags, content: content) }
+        onSigned?()
         if let event {
             UserDefaults.standard.set(try JSONEncoder().encode(event), forKey: storageKey)
             let request = try await signer.request(event: event, endpoint: config.nip98EventsUrl)

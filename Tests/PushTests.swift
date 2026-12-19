@@ -53,4 +53,151 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(PushForeground.presentation(rootId: "aa", viewing: "bb", suppressSound: true), .bannerOnly)
         XCTAssertEqual(PushForeground.presentation(rootId: "aa", viewing: nil, suppressSound: true), .bannerOnly)
     }
+
+    // MARK: - Pending Send Local Nudge
+
+    func testPendingSendNudgeSchedulesWhenLeavingDuringFaceID() {
+        var tracker = PendingSendNudge.Tracker()
+        let t0 = Date(timeIntervalSince1970: 8_000)
+        let rootId = "abcdef0123456789"
+
+        let token = tracker.begin(kind: .reply, rootId: rootId)
+        XCTAssertEqual(
+            tracker.didEnterBackground(at: t0),
+            .scheduleNudge(
+                .init(
+                    title: "Message not sent",
+                    body: "Open Hive to finish sending with Face ID.",
+                    rootId: rootId
+                ),
+                delay: PendingSendNudge.backgroundNudgeDelay
+            )
+        )
+
+        // Face ID failing in background afterwards does not double-schedule.
+        XCTAssertEqual(tracker.fail(token, state: .background, at: t0.addingTimeInterval(0.1)), .none)
+
+        // Returning to Hive clears the scheduled/delivered notification.
+        XCTAssertTrue(tracker.didBecomeActive())
+        XCTAssertFalse(tracker.nudgeScheduled)
+    }
+
+    func testPendingSendNudgeHandlesFailWhileInactiveBeforeBackground() {
+        var tracker = PendingSendNudge.Tracker()
+        let t0 = Date(timeIntervalSince1970: 9_000)
+        let rootId = "deadbeef"
+
+        // Order B: swiping Home cancels Face ID while still .inactive, then enters .background.
+        let token = tracker.begin(kind: .approval, rootId: rootId)
+        XCTAssertEqual(tracker.fail(token, state: .inactive, at: t0), .none)
+        XCTAssertEqual(
+            tracker.didEnterBackground(at: t0.addingTimeInterval(0.2)),
+            .scheduleNudge(
+                .init(
+                    title: "Approval not sent",
+                    body: "Open Hive to confirm with Face ID.",
+                    rootId: rootId
+                ),
+                delay: PendingSendNudge.backgroundNudgeDelay
+            )
+        )
+
+        // Contrast: tapping Cancel on Face ID and staying in Hive (.inactive -> .active) does not notify.
+        XCTAssertTrue(tracker.didBecomeActive())
+        let token2 = tracker.begin(kind: .reply, rootId: rootId)
+        XCTAssertEqual(tracker.fail(token2, state: .inactive, at: t0.addingTimeInterval(5)), .none)
+        XCTAssertTrue(tracker.didBecomeActive())
+        XCTAssertEqual(tracker.didEnterBackground(at: t0.addingTimeInterval(6)), .none)
+    }
+
+    func testPendingSendNudgeHandlesQuickChoiceUndoVsLeave() {
+        var tracker = PendingSendNudge.Tracker()
+        let t0 = Date(timeIntervalSince1970: 10_000)
+        let rootId = "1234abcd"
+
+        // Intentional Undo never notifies when leaving later.
+        let undone = tracker.begin(kind: .quickChoice, rootId: rootId)
+        XCTAssertTrue(tracker.cancel(undone))
+        XCTAssertEqual(tracker.didEnterBackground(at: t0), .none)
+
+        // Leaving during the 2-second quick-choice window triggers "Choice not sent".
+        let left = tracker.begin(kind: .quickChoice, rootId: rootId)
+        tracker.markInterruptedByLeave(left, at: t0.addingTimeInterval(1))
+        XCTAssertEqual(
+            tracker.didEnterBackground(at: t0.addingTimeInterval(1.2)),
+            .scheduleNudge(
+                .init(
+                    title: "Choice not sent",
+                    body: "Open Hive to confirm with Face ID.",
+                    rootId: rootId
+                ),
+                delay: PendingSendNudge.backgroundNudgeDelay
+            )
+        )
+
+        // Returning without ever backgrounding clears an interrupted quick choice.
+        XCTAssertTrue(tracker.didBecomeActive())
+        let peek = tracker.begin(kind: .quickChoice, rootId: rootId)
+        tracker.markInterruptedByLeave(peek, at: t0.addingTimeInterval(3))
+        XCTAssertTrue(tracker.didBecomeActive())
+        XCTAssertEqual(tracker.didEnterBackground(at: t0.addingTimeInterval(4)), .none)
+    }
+
+    func testPendingSendNudgeSubmittingKeepsAliveAndOnlyNotifiesOnFailureOrExpiry() {
+        var tracker = PendingSendNudge.Tracker()
+        let t0 = Date(timeIntervalSince1970: 11_000)
+        let rootId = "cafe0123"
+
+        // Leaving after Face ID succeeded while relay POST is finishing keeps alive without false alarm.
+        let ok = tracker.begin(kind: .reply, rootId: rootId)
+        tracker.markSubmitting(ok)
+        XCTAssertEqual(tracker.didEnterBackground(at: t0), .keepAliveForSubmitting)
+        XCTAssertTrue(tracker.hasSubmittingEntries)
+        XCTAssertTrue(tracker.complete(ok))
+        XCTAssertFalse(tracker.hasSubmittingEntries)
+
+        // If relay POST fails in background, notify immediately.
+        let failed = tracker.begin(kind: .reply, rootId: rootId)
+        tracker.markSubmitting(failed)
+        XCTAssertEqual(tracker.didEnterBackground(at: t0.addingTimeInterval(10)), .keepAliveForSubmitting)
+        XCTAssertEqual(
+            tracker.fail(failed, state: .background, at: t0.addingTimeInterval(11)),
+            .scheduleNudgeNow(
+                .init(
+                    title: "Message not sent",
+                    body: "Your draft is saved. Open Hive to retry.",
+                    rootId: rootId
+                )
+            )
+        )
+
+        // If the background task expires before relay finishes, notify once.
+        XCTAssertTrue(tracker.didBecomeActive())
+        let slow = tracker.begin(kind: .reply, rootId: nil)
+        tracker.markSubmitting(slow)
+        XCTAssertEqual(tracker.didEnterBackground(at: t0.addingTimeInterval(20)), .keepAliveForSubmitting)
+        let expired = tracker.backgroundTaskExpired()
+        XCTAssertEqual(
+            expired,
+            .init(
+                title: "Message not sent",
+                body: "Your draft is saved. Open Hive to retry.",
+                rootId: nil
+            )
+        )
+        XCTAssertEqual(expired?.userInfo, [:])
+        XCTAssertNil(tracker.backgroundTaskExpired())
+    }
+
+    func testPendingSendNudgeIdentifierAndSanitizedUserInfo() {
+        XCTAssertTrue(PendingSendNudge.isPendingSendNudge(identifier: PendingSendNudge.notificationIdentifier))
+        XCTAssertFalse(PendingSendNudge.isPendingSendNudge(identifier: "other-id"))
+
+        let valid = PendingSendNudge.NotificationContent.make(kind: .reply, reason: .awaitingAuth, rootId: "abcdef01")
+        XCTAssertEqual(valid.userInfo, ["rootId": "abcdef01"])
+
+        let invalid = PendingSendNudge.NotificationContent.make(kind: .reply, reason: .awaitingAuth, rootId: "../bad")
+        XCTAssertNil(invalid.rootId)
+        XCTAssertEqual(invalid.userInfo, [:])
+    }
 }

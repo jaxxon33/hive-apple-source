@@ -693,7 +693,7 @@ struct ThreadView: View {
         .onChange(of: rootId) { _, _ in quickReplies.undo() }
         .onChange(of: store.baseURLString) { _, _ in quickReplies.undo() }
         .onChange(of: reactionPhase) { _, phase in
-            if phase != .active { quickReplies.undo() }
+            if phase != .active { quickReplies.undo(abortedByLeave: true) }
         }
         #endif
         #endif

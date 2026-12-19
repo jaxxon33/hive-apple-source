@@ -117,6 +117,7 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         center.setNotificationCategories([
             UNNotificationCategory(identifier: PushAction.category, actions: [settle, snooze], intentIdentifiers: [], options: []),
         ])
+        Task { @MainActor in _ = PendingSendNudgeCenter.shared }
         if let url = launchOptions?[.url] as? URL {
             Task { @MainActor in NewThreadLinkInbox.shared.accept(url) }
         }
@@ -141,6 +142,9 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        if PendingSendNudge.isPendingSendNudge(identifier: notification.request.identifier) {
+            return []
+        }
         let rootId = PushPayload.rootId(notification.request.content.userInfo)
         let (viewing, suppressSound) = await MainActor.run {
             (PushCenter.shared.viewingRootId, FeedbackEngine.shared.suppressesForegroundPushSound)
@@ -239,4 +243,177 @@ struct NotificationSettingsView: View {
         }
     }
 }
+
+/// Schedules a local notification when the user leaves Hive while a reply,
+/// quick choice, or approval is still waiting on Face ID (or fails in background),
+/// and clears it automatically when they return or the send finishes.
+@MainActor
+final class PendingSendNudgeCenter {
+    static let shared = PendingSendNudgeCenter()
+
+    private var tracker = PendingSendNudge.Tracker()
+    private var submitBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+    private var observers: [NSObjectProtocol] = []
+
+    private init() {
+        let center = NotificationCenter.default
+        observers.append(
+            center.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleDidEnterBackground() }
+            }
+        )
+        observers.append(
+            center.addObserver(
+                forName: UIApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleDidBecomeActive() }
+            }
+        )
+    }
+
+    @discardableResult
+    func begin(kind: PendingSendNudge.Kind, rootId: String?) -> UUID {
+        tracker.begin(kind: kind, rootId: rootId)
+    }
+
+    func markSubmitting(_ id: UUID) {
+        tracker.markSubmitting(id)
+    }
+
+    func markInterruptedByLeave(_ id: UUID) {
+        tracker.markInterruptedByLeave(id)
+    }
+
+    func cancel(_ id: UUID) {
+        if tracker.cancel(id) {
+            clearNotification()
+        }
+        endSubmitBackgroundTaskIfIdle()
+    }
+
+    func complete(_ id: UUID) {
+        if tracker.complete(id) {
+            clearNotification()
+        }
+        endSubmitBackgroundTaskIfIdle()
+    }
+
+    func fail(_ id: UUID) {
+        let action = tracker.fail(id, state: currentLifecycleState)
+        if case .scheduleNudgeNow(let payload) = action {
+            scheduleNotification(payload, delay: 0)
+        }
+        endSubmitBackgroundTaskIfIdle()
+    }
+
+    private var currentLifecycleState: PendingSendNudge.LifecycleState {
+        switch UIApplication.shared.applicationState {
+        case .active: return .active
+        case .inactive: return .inactive
+        case .background: return .background
+        @unknown default: return .inactive
+        }
+    }
+
+    private var notificationsEnabledInApp: Bool {
+        if UserDefaults.standard.object(forKey: PushCenter.enabledKey) == nil {
+            return true
+        }
+        return UserDefaults.standard.bool(forKey: PushCenter.enabledKey)
+    }
+
+    private func handleDidEnterBackground() {
+        switch tracker.didEnterBackground() {
+        case .none:
+            break
+        case .scheduleNudge(let payload, let delay):
+            scheduleNotification(payload, delay: delay)
+        case .keepAliveForSubmitting:
+            beginSubmitBackgroundTask()
+        }
+    }
+
+    private func handleDidBecomeActive() {
+        if tracker.didBecomeActive() {
+            clearNotification()
+        }
+        endSubmitBackgroundTask()
+    }
+
+    private func beginSubmitBackgroundTask() {
+        guard submitBackgroundTask == .invalid else { return }
+        submitBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "hive.pending-send-submit") { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                if let payload = self.tracker.backgroundTaskExpired() {
+                    self.scheduleNotification(payload, delay: 0)
+                }
+                self.endSubmitBackgroundTask()
+            }
+        }
+    }
+
+    private func endSubmitBackgroundTaskIfIdle() {
+        if !tracker.hasSubmittingEntries {
+            endSubmitBackgroundTask()
+        }
+    }
+
+    private func endSubmitBackgroundTask() {
+        guard submitBackgroundTask != .invalid else { return }
+        let taskId = submitBackgroundTask
+        submitBackgroundTask = .invalid
+        UIApplication.shared.endBackgroundTask(taskId)
+    }
+
+    private func scheduleNotification(_ payload: PendingSendNudge.NotificationContent, delay: TimeInterval) {
+        guard notificationsEnabledInApp else { return }
+        let content = UNMutableNotificationContent()
+        content.title = payload.title
+        content.body = payload.body
+        content.sound = .default
+        content.userInfo = payload.userInfo
+
+        let trigger: UNNotificationTrigger? = delay > 0
+            ? UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+            : nil
+        let request = UNNotificationRequest(
+            identifier: PendingSendNudge.notificationIdentifier,
+            content: content,
+            trigger: trigger
+        )
+
+        var bgTask: UIBackgroundTaskIdentifier = .invalid
+        bgTask = UIApplication.shared.beginBackgroundTask(withName: "hive.pending-send-nudge") {
+            let expired = bgTask
+            bgTask = .invalid
+            if expired != .invalid {
+                UIApplication.shared.endBackgroundTask(expired)
+            }
+        }
+        UNUserNotificationCenter.current().add(request) { _ in
+            DispatchQueue.main.async {
+                let finished = bgTask
+                bgTask = .invalid
+                if finished != .invalid {
+                    UIApplication.shared.endBackgroundTask(finished)
+                }
+            }
+        }
+    }
+
+    private func clearNotification() {
+        let center = UNUserNotificationCenter.current()
+        let ids = [PendingSendNudge.notificationIdentifier]
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+}
+
 #endif

@@ -688,7 +688,19 @@ struct ComposerView: View {
         let client = store.client
         let previous = pending, selectedRecipients = recipients.sorted()
         let channel = channelId, root = rootId, key = draftKey
+        #if os(iOS) && HIVE2
+        let nudgeToken = PendingSendNudgeCenter.shared.begin(kind: .reply, rootId: root)
+        #endif
         Task {
+            var authNoted = false
+            let noteAuthFinished = {
+                guard !authNoted else { return }
+                authNoted = true
+                FeedbackEngine.shared.noteBiometricAuthFinished()
+                #if os(iOS) && HIVE2
+                PendingSendNudgeCenter.shared.markSubmitting(nudgeToken)
+                #endif
+            }
             do {
                 let signer = AuthorizedSigner(owner: postingPubkey, reason: "Sign your Hive message", server: client.baseURL)
                 do {
@@ -698,6 +710,7 @@ struct ComposerView: View {
                         while let next = staged.first {
                             let bytes = try StagedAttachmentStore.bytes(draftKey: key, id: next.id)
                             let attachment = try await AttachmentUpload.upload(name: next.name, bytes: bytes, config: config, signer: signer)
+                            noteAuthFinished()
                             attachments.append(attachment)
                             staged.removeAll { $0.id == next.id }
                             StagedAttachmentStore.remove(draftKey: key, id: next.id)
@@ -732,13 +745,20 @@ struct ComposerView: View {
                         }, refresh: { stored in
                             try await signer.sign(kind: stored.kind, tags: stored.tags, content: stored.content)
                         })
+                        noteAuthFinished()
                         if let recovered { event = recovered }
                         else {
                             await signer.release()
+                            #if os(iOS) && HIVE2
+                            PendingSendNudgeCenter.shared.complete(nudgeToken)
+                            #endif
                             finish(eventId: previous.id)
                             return
                         }
-                    } else { event = try await signer.sign(kind: 9, tags: tags, content: content) }
+                    } else {
+                        event = try await signer.sign(kind: 9, tags: tags, content: content)
+                        noteAuthFinished()
+                    }
                     pending = event; saveDraft()
                     let request = try await signer.request(event: event, endpoint: config.nip98EventsUrl)
                     await signer.release()
@@ -747,10 +767,16 @@ struct ComposerView: View {
                     await signer.release()
                     throw error
                 }
+                #if os(iOS) && HIVE2
+                PendingSendNudgeCenter.shared.complete(nudgeToken)
+                #endif
                 finish(eventId: pending?.id)
             } catch {
                 #if !os(tvOS)
                 uploading = false
+                #endif
+                #if os(iOS) && HIVE2
+                PendingSendNudgeCenter.shared.fail(nudgeToken)
                 #endif
                 self.error = error.localizedDescription
                 FeedbackEngine.shared.play(.failed)

@@ -115,6 +115,9 @@ struct ProjectCanvasView: View {
         let asked = approval.action
         busy = true; error = nil
         FeedbackEngine.shared.play(.choiceTap)
+        #if os(iOS) && HIVE2
+        let nudgeToken = PendingSendNudgeCenter.shared.begin(kind: .approval, rootId: rootId)
+        #endif
         defer { busy = false }
         do {
             let client = store.client
@@ -147,13 +150,24 @@ struct ProjectCanvasView: View {
             do {
                 try await ChatToolPublisher.publish(baseURL: client.baseURL, config: config, signer: signer,
                     identity: pubkey, action: "approval.\(card.latest.id).\(decision.rawValue)", kind: 9,
-                    tags: tags, content: content)
+                    tags: tags, content: content, onSigned: {
+                        FeedbackEngine.shared.noteBiometricAuthFinished()
+                        #if os(iOS) && HIVE2
+                        PendingSendNudgeCenter.shared.markSubmitting(nudgeToken)
+                        #endif
+                    })
                 await signer.release()
             } catch { await signer.release(); throw error }
+            #if os(iOS) && HIVE2
+            PendingSendNudgeCenter.shared.complete(nudgeToken)
+            #endif
             FeedbackEngine.shared.noteLocalSend(eventId: nil, rootId: rootId)
             FeedbackEngine.shared.play(.sent)
             await store.refresh()
         } catch {
+            #if os(iOS) && HIVE2
+            PendingSendNudgeCenter.shared.fail(nudgeToken)
+            #endif
             self.error = error.localizedDescription
             FeedbackEngine.shared.play(.failed)
         }
@@ -179,6 +193,9 @@ struct ProjectCanvasView: View {
     @Published private(set) var delivered = Set<String>()
     @Published private(set) var failed: [String: (selection: Selection, message: String)] = [:]
     private var timer: Task<Void, Never>?
+    #if os(iOS) && HIVE2
+    private var pendingNudgeId: UUID?
+    #endif
 
     static func action(for event: ThreadEvent) -> String { "quick-reply.\(event.id)" }
 
@@ -193,6 +210,9 @@ struct ProjectCanvasView: View {
     func schedule(_ selection: Selection, store: HiveStore) {
         guard pending == nil, !sending, !delivered.contains(selection.event.id) else { return }
         FeedbackEngine.shared.play(.choiceTap)
+        #if os(iOS) && HIVE2
+        pendingNudgeId = PendingSendNudgeCenter.shared.begin(kind: .quickChoice, rootId: selection.rootId)
+        #endif
         pending = selection
         timer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(2)) }
@@ -204,21 +224,40 @@ struct ProjectCanvasView: View {
         }
     }
 
-    func undo(userInitiated: Bool = false) {
+    func undo(userInitiated: Bool = false, abortedByLeave: Bool = false) {
         let hadPending = pending != nil
         timer?.cancel()
         timer = nil
         pending = nil
+        #if os(iOS) && HIVE2
+        if let token = pendingNudgeId {
+            pendingNudgeId = nil
+            if abortedByLeave {
+                PendingSendNudgeCenter.shared.markInterruptedByLeave(token)
+            } else {
+                PendingSendNudgeCenter.shared.cancel(token)
+            }
+        }
+        #endif
         if userInitiated && hadPending {
             FeedbackEngine.shared.play(.undo)
         }
     }
 
     private func send(_ selection: Selection, store: HiveStore) async {
+        #if os(iOS) && HIVE2
+        let nudgeToken = pendingNudgeId ?? PendingSendNudgeCenter.shared.begin(kind: .quickChoice, rootId: selection.rootId)
+        pendingNudgeId = nil
+        #endif
         let event = selection.event
         guard selection.server == store.baseURLString, let author = event.pubkey,
               NostrIdentity.validPubkey(author), NostrIdentity.validPubkey(event.id),
-              NostrIdentity.validPubkey(selection.rootId) else { return }
+              NostrIdentity.validPubkey(selection.rootId) else {
+            #if os(iOS) && HIVE2
+            PendingSendNudgeCenter.shared.cancel(nudgeToken)
+            #endif
+            return
+        }
         sending = true
         failed.removeValue(forKey: event.id)
         defer { sending = false }
@@ -243,15 +282,26 @@ struct ProjectCanvasView: View {
                 do {
                     try await ChatToolPublisher.publish(baseURL: client.baseURL, config: config, signer: signer,
                         identity: selection.owner, action: action, kind: 9, tags: tags,
-                        content: previous ?? selection.text, oneAnswer: true)
+                        content: previous ?? selection.text, oneAnswer: true, onSigned: {
+                            FeedbackEngine.shared.noteBiometricAuthFinished()
+                            #if os(iOS) && HIVE2
+                            PendingSendNudgeCenter.shared.markSubmitting(nudgeToken)
+                            #endif
+                        })
                     await signer.release()
                 } catch { await signer.release(); throw error }
             }
+            #if os(iOS) && HIVE2
+            PendingSendNudgeCenter.shared.complete(nudgeToken)
+            #endif
             delivered.insert(event.id)
             FeedbackEngine.shared.noteLocalSend(eventId: nil, rootId: selection.rootId)
             FeedbackEngine.shared.play(.sent)
             await store.refresh()
         } catch {
+            #if os(iOS) && HIVE2
+            PendingSendNudgeCenter.shared.fail(nudgeToken)
+            #endif
             failed[event.id] = (selection, error.localizedDescription)
             FeedbackEngine.shared.play(.failed)
         }
