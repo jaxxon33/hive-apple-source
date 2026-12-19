@@ -358,6 +358,7 @@ struct ProjectCarouselView: View {
         case .return:
             // Never open a thread that is not on screen.
             guard let place, cursorSeen else { return .ignored }
+            ThreadTrace.shared.record(.keyboard, threads[place.column][place.row].rootId)
             path.append(.thread(threads[place.column][place.row]))
         case .leftArrow, .rightArrow:
             let direction = key == .leftArrow ? -1 : 1
@@ -405,7 +406,14 @@ private struct ProjectColumn: View {
 
     /// Nothing opens right after the cards moved: the finger was aimed at what was there before.
     private func open(_ route: RootView.Route) {
-        if order.takesTaps() { path.append(route) }
+        let now = Date()
+        let allowed = order.takesTaps(at: now)
+        if case .thread(let thread) = route {
+            ThreadTrace.shared.record(allowed ? .card : .ignored, thread.rootId, movementMS: order.movementMS(at: now))
+        } else if !allowed {
+            ThreadTrace.shared.record(.ignored, movementMS: order.movementMS(at: now))
+        }
+        if allowed { path.append(route) }
     }
 
     var body: some View {

@@ -5,6 +5,8 @@ import SwiftUI
 /// bottom bar for the side column) does not close the composer.
 struct ThreadReplyRequest: Identifiable {
     let id = UUID()
+    let channelId: String
+    let rootId: String
     let recipient: ChannelMember?
 }
 
@@ -34,7 +36,7 @@ struct ThreadReplyControls: View {
     @State private var error: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button("Reply") { replyRequest.wrappedValue = ThreadReplyRequest(recipient: nil) }
+            Button("Reply") { replyRequest.wrappedValue = ThreadReplyRequest(channelId: thread.channelId, rootId: thread.rootId, recipient: nil) }
             if compact {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) { tiles }
@@ -59,7 +61,7 @@ struct ThreadReplyControls: View {
         ForEach(members) { member in
             let tile = AgentTileStyle(pubkey: member.pubkey, name: member.title,
                                       working: store.isWorking(rootId: thread.rootId, pubkey: member.pubkey), ring: store.agentRing(pubkey: member.pubkey))
-            Button { replyRequest.wrappedValue = ThreadReplyRequest(recipient: member) } label: {
+            Button { replyRequest.wrappedValue = ThreadReplyRequest(channelId: thread.channelId, rootId: thread.rootId, recipient: member) } label: {
                 Text(member.title)
             }
             .accessibilityIdentifier("recipient-\(member.pubkey)")
@@ -77,7 +79,8 @@ private struct LocalComposer: ViewModifier {
     func body(content: Content) -> some View {
         if enabled {
             content.hiveComposerPresentation(item: $request) { request in
-                ComposerView(channelId: thread.channelId, rootId: thread.rootId, initialRecipient: request.recipient)
+                ComposerView(channelId: request.channelId, rootId: request.rootId, initialRecipient: request.recipient,
+                             visibleRoot: { thread.rootId })
             }
         } else {
             content

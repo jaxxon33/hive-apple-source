@@ -37,6 +37,12 @@ the system Keychain. Hive may keep a copy of your latest inbox on the device
 so it opens quickly. That copy is removed when you sign out, change server or
 disconnect the device.
 
+A local history keeps up to 100 recent thread navigation and reply steps in
+the app cache. It stores times, actions, short hashed thread references and
+recent layout movement timing. It omits messages, titles and searches. Hive
+does not upload this history. Review or clear it in Settings on iPhone, iPad
+and Mac.
+
 ## Permissions
 
 Hive asks for the camera (to attach a photo), the photo library (to save a

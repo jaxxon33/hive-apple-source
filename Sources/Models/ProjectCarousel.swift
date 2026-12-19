@@ -98,5 +98,10 @@ final class HeldOrder {
     /// Sorting again, a longer title or a line above moved the cards.
     func moved(at date: Date = Date()) { movedAt = date }
 
+    func movementMS(at date: Date) -> Int? {
+        let elapsed = date.timeIntervalSince(movedAt)
+        return (0...5).contains(elapsed) ? Int(elapsed * 1000) : nil
+    }
+
     func takesTaps(at date: Date = Date()) -> Bool { date.timeIntervalSince(movedAt) >= Self.pause }
 }

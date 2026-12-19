@@ -69,9 +69,11 @@ struct RootView: View {
             #endif
         }
         .onChange(of: path) { _, next in
+            ThreadTrace.shared.record(.route, Self.viewingRootId(for: next))
             FeedbackEngine.shared.viewingRootId = Self.viewingRootId(for: next)
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .active { ThreadTrace.shared.record(.resume, Self.viewingRootId(for: path)) }
             FeedbackEngine.shared.setForeground(Self.isFeedbackForeground(phase))
             #if HIVE2
             store.setActivityActive(Self.showsActivity(phase))
@@ -83,7 +85,7 @@ struct RootView: View {
         #if HIVE2 && os(iOS)
         // The agent's answer to a voice message, read aloud. An inset, so it
         // never covers the navigation bar or a thread's action bar.
-        .safeAreaInset(edge: .bottom, spacing: 0) { AgentReplyBanner() }
+        .safeAreaInset(edge: .bottom, spacing: 0) { AgentReplyBanner(path: $path) }
         #endif
         #if os(iOS) && HIVE2
         .modifier(PushNavigation(path: $path))
@@ -576,6 +578,7 @@ struct ThreadView: View {
                     .padding(PlatformLayout.padding)
             }
         }
+        .onChange(of: rootId, initial: true) { _, id in ThreadTrace.shared.record(.visible, id) }
         .onChange(of: rootId) { _, _ in
             jumpedToLatest = false
             pendingJumpToLatest = false
@@ -639,7 +642,8 @@ struct ThreadView: View {
         // for the side column, and the open composer must survive that.
         .environment(\.threadReplyRequest, $replyRequest)
         .hiveComposerPresentation(item: $replyRequest) { request in
-            if let thread { ComposerView(channelId: thread.channelId, rootId: thread.rootId, initialRecipient: request.recipient) }
+            ComposerView(channelId: request.channelId, rootId: request.rootId, initialRecipient: request.recipient,
+                         visibleRoot: { [route = $path] in RootView.viewingRootId(for: route.wrappedValue) })
         }
         .hiveComposerPresentation(isPresented: $showCanvas) {
             if let thread { ProjectCanvasView(channelId: thread.channelId) }
@@ -725,6 +729,10 @@ struct ThreadView: View {
         quickReplies.delivered.contains(event.id) || QuickReply.answered(event)
     }
 
+    private var currentScreen: () -> String? {
+        { [route = $path] in RootView.viewingRootId(for: route.wrappedValue) }
+    }
+
     private func savedQuickReply(_ event: ThreadEvent, owner: String) -> String? {
         guard let channelId = quickReplyChannel else { return nil }
         return quickReplies.savedChoice(event: event, owner: owner, channelId: channelId, rootId: rootId, client: store.client)
@@ -739,7 +747,7 @@ struct ThreadView: View {
 
     private func send(text: String, summary: String, for event: ThreadEvent, owner: String, channelId: String) {
         quickReplies.schedule(.init(event: event, text: text, summary: summary, owner: owner,
-            channelId: channelId, rootId: rootId, server: store.baseURLString), store: store)
+            channelId: channelId, rootId: rootId, server: store.baseURLString), store: store, visibleRoot: currentScreen)
     }
 
     private func picks(_ event: ThreadEvent, _ questions: [ChoiceQuestion]) -> [[String]] {
@@ -1043,7 +1051,7 @@ struct ThreadView: View {
         ProgressCardView(card: card,
                          ownerPubkey: read?.ownerPubkey,
                          ondecide: canPostApproval ? { decision, note in
-                             Task { await approvals.decide(card: card, decision: decision, note: note, store: store, channelId: thread?.channelId ?? "", rootId: rootId) }
+                             Task { await approvals.decide(card: card, decision: decision, note: note, store: store, channelId: thread?.channelId ?? "", rootId: rootId, visibleRoot: currentScreen) }
                          } : nil,
                          approving: approvals.busy,
                          approvalError: approvals.error) { messageRow($0, names: names, mediaHost: mediaHost) }
@@ -1082,7 +1090,7 @@ struct ThreadView: View {
                 } else if let failure = quickReplies.failed[event.id] {
                     Text(failure.message).hiveFont(.caption).foregroundStyle(.red)
                     Button("Retry \(failure.selection.summary)") {
-                        quickReplies.schedule(failure.selection, store: store)
+                        quickReplies.schedule(failure.selection, store: store, visibleRoot: currentScreen)
                     }
                     .disabled(quickReplies.pending != nil || quickReplies.sending)
                 } else if let saved = savedQuickReply(event, owner: owner), let channelId = quickReplyChannel {

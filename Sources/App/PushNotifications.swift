@@ -164,7 +164,10 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
             await PushCenter.shared.perform(response.actionIdentifier, on: target)
         case UNNotificationDefaultActionIdentifier:
             guard let rootId = PushPayload.rootId(userInfo) else { return }
-            await MainActor.run { PushCenter.shared.pendingRootId = rootId }
+            await MainActor.run {
+                ThreadTrace.shared.record(.notification, rootId)
+                PushCenter.shared.pendingRootId = rootId
+            }
         default:
             return
         }
@@ -188,7 +191,10 @@ struct PushNavigation: ViewModifier {
             }
             .onOpenURL { url in
                 // Needs-you widget (and CarPlay dashboard) taps open the app on that thread.
-                if let rootId = NeedsYouLink.rootId(from: url) { push.pendingRootId = rootId }
+                if let rootId = NeedsYouLink.rootId(from: url) {
+                    ThreadTrace.shared.record(.link, rootId)
+                    push.pendingRootId = rootId
+                }
             }
             .onChange(of: path) { _, path in push.viewingRootId = Self.viewing(path) }
             .onChange(of: push.pendingRootId, initial: true) { _, rootId in

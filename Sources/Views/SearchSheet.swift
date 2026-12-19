@@ -68,6 +68,7 @@ struct SearchSheet: View {
 
     private func hitRow(_ hit: SearchHit, caption: String) -> some View {
         Button {
+            ThreadTrace.shared.record(.search, hit.rootId)
             onPick(hit)
         } label: {
             VStack(alignment: .leading, spacing: 2) {

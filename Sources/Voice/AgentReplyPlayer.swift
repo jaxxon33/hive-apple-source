@@ -177,7 +177,13 @@ final class AgentReplyPlayer: ObservableObject {
 /// The strip along the bottom of the screen while a voice conversation is waiting or talking.
 struct AgentReplyBanner: View {
     @ObservedObject private var player = AgentReplyPlayer.shared
-    @State private var replyTo: AgentReplyWatch.Reply?
+    @Binding var path: [RootView.Route]
+    private struct Target: Identifiable {
+        let id = UUID()
+        let watch: AgentReplyWatch
+        let reply: AgentReplyWatch.Reply
+    }
+    @State private var replyTo: Target?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -201,12 +207,15 @@ struct AgentReplyBanner: View {
             }
         }
         .animation(.default, value: player.state)
-        .sheet(item: $replyTo) { reply in
-            if let watch = player.watch {
-                ComposerView(channelId: watch.channelId, rootId: watch.rootId,
-                             initialRecipient: ChannelMember(pubkey: reply.pubkey, role: "bot", label: reply.name),
-                             startDictation: true)
-            }
+        .sheet(item: $replyTo) { target in
+            let watch = target.watch
+            let reply = target.reply
+            ComposerView(channelId: watch.channelId, rootId: watch.rootId,
+                         initialRecipient: ChannelMember(pubkey: reply.pubkey, role: "bot", label: reply.name),
+                         startDictation: true, visibleRoot: { [route = $path] in
+                             // The banner also offers Reply from Home, with no thread behind it.
+                             RootView.viewingRootId(for: route.wrappedValue) ?? watch.rootId
+                         })
         }
     }
 
@@ -223,8 +232,12 @@ struct AgentReplyBanner: View {
                 Button("More") { player.more() }.buttonStyle(.bordered)
                     .accessibilityIdentifier("voice-reply-more")
             }
-            if player.showingWatchReply, player.watch != nil {
-                Button("Reply") { player.stopSpeaking(); replyTo = reply }.buttonStyle(.borderedProminent)
+            if player.showingWatchReply, let watch = player.watch {
+                Button("Reply") {
+                    player.stopSpeaking()
+                    ThreadTrace.shared.record(.voice, watch.rootId, screen: RootView.viewingRootId(for: path))
+                    replyTo = Target(watch: watch, reply: reply)
+                }.buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("voice-reply-reply")
             } else {
                 Button("Again") { player.play() }.buttonStyle(.bordered)
