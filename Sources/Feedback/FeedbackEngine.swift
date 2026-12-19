@@ -50,9 +50,34 @@ final class FeedbackEngine {
     private lazy var lightImpactGenerator = UIImpactFeedbackGenerator(style: .light)
     private lazy var mediumImpactGenerator = UIImpactFeedbackGenerator(style: .medium)
     private lazy var notificationGenerator = UINotificationFeedbackGenerator()
+    private var postBiometricScheduler = PostBiometricFeedbackScheduler()
+    private var scheduledDeliveryTask: Task<Void, Never>?
+    private var lifecycleObservers: [NSObjectProtocol] = []
     #endif
 
-    private init() {}
+    private init() {
+        #if os(iOS)
+        let center = NotificationCenter.default
+        lifecycleObservers.append(
+            center.addObserver(
+                forName: UIApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleDidBecomeActive() }
+            }
+        )
+        lifecycleObservers.append(
+            center.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleDidEnterBackground() }
+            }
+        )
+        #endif
+    }
 
     var soundsEnabled: Bool {
         FeedbackPreferences.soundsEnabled(isTV: FeedbackCapabilities.isTV)
@@ -97,6 +122,17 @@ final class FeedbackEngine {
         tracker.noteLocalSend(eventId: eventId, rootId: rootId)
     }
 
+    /// Call right after biometric signing returns so the Taptic Engine is warmed
+    /// and the upcoming sent/error confirmation does not collide with Face ID's tap.
+    func noteBiometricAuthFinished() {
+        #if os(iOS)
+        postBiometricScheduler.noteBiometricAuthFinished()
+        if hapticsEnabled {
+            notificationGenerator.prepare()
+        }
+        #endif
+    }
+
     func observeIncoming(payload: TriagePayload) {
         if let cue = tracker.observe(
             threads: payload.threads,
@@ -108,6 +144,35 @@ final class FeedbackEngine {
     }
 
     func play(_ cue: FeedbackCue) {
+        #if os(iOS)
+        switch postBiometricScheduler.schedule(cue, state: currentAppLifecycleState) {
+        case .drop, .deferred:
+            return
+        case .playNow(let ready):
+            if ready.awaitsActiveAfterBiometric {
+                scheduledDeliveryTask?.cancel()
+                scheduledDeliveryTask = nil
+            }
+            deliverNow(ready)
+        case .playAfter(let delayed, let seconds):
+            scheduleDelivery(delayed, after: seconds)
+        }
+        #else
+        deliverNow(cue)
+        #endif
+    }
+
+    func previewSound() {
+        guard !isVoiceActive else { return }
+        playTone(for: .settled)
+    }
+
+    func previewHaptic() {
+        guard FeedbackCapabilities.supportsHaptics else { return }
+        playHaptic(.selection)
+    }
+
+    private func deliverNow(_ cue: FeedbackCue) {
         let decision = FeedbackGate.evaluate(
             cue: cue,
             soundsEnabled: soundsEnabled,
@@ -123,15 +188,65 @@ final class FeedbackEngine {
         }
     }
 
-    func previewSound() {
-        guard !isVoiceActive else { return }
-        playTone(for: .settled)
+    #if os(iOS)
+    private var currentAppLifecycleState: PostBiometricFeedbackScheduler.AppLifecycleState {
+        switch UIApplication.shared.applicationState {
+        case .active: return .active
+        case .inactive: return .inactive
+        case .background: return .background
+        @unknown default: return .inactive
+        }
     }
 
-    func previewHaptic() {
-        guard FeedbackCapabilities.supportsHaptics else { return }
-        playHaptic(.selection)
+    private func handleDidBecomeActive() {
+        guard let action = postBiometricScheduler.noteDidBecomeActive() else { return }
+        switch action {
+        case .playNow(let cue):
+            deliverNow(cue)
+        case .playAfter(let cue, let seconds):
+            scheduleDelivery(cue, after: seconds)
+        case .deferred, .drop:
+            break
+        }
     }
+
+    private func handleDidEnterBackground() {
+        scheduledDeliveryTask?.cancel()
+        scheduledDeliveryTask = nil
+        postBiometricScheduler.noteEnteredBackground()
+    }
+
+    private func scheduleDelivery(_ cue: FeedbackCue, after seconds: TimeInterval) {
+        scheduledDeliveryTask?.cancel()
+        if hapticsEnabled, let kind = cue.hapticKind {
+            prepareHaptic(kind)
+        }
+        scheduledDeliveryTask = Task { [weak self] in
+            let nanos = UInt64(max(0, seconds) * 1_000_000_000)
+            do { try await Task.sleep(nanoseconds: nanos) }
+            catch { return }
+            guard let self, !Task.isCancelled, self.currentAppLifecycleState == .active else { return }
+            self.scheduledDeliveryTask = nil
+            self.deliverNow(cue)
+        }
+    }
+
+    private func prepareHaptic(_ kind: FeedbackHapticKind) {
+        guard FeedbackCapabilities.supportsHaptics else { return }
+        switch kind {
+        case .selection:
+            selectionGenerator.prepare()
+        case .impactSoft:
+            softImpactGenerator.prepare()
+        case .impactLight:
+            lightImpactGenerator.prepare()
+        case .impactMedium:
+            mediumImpactGenerator.prepare()
+        case .success, .error:
+            notificationGenerator.prepare()
+        }
+    }
+    #endif
 
     private func playTone(for cue: FeedbackCue) {
         #if canImport(AVFoundation)
@@ -168,6 +283,7 @@ final class FeedbackEngine {
     private func playHaptic(_ kind: FeedbackHapticKind) {
         #if os(iOS)
         guard FeedbackCapabilities.supportsHaptics else { return }
+        prepareHaptic(kind)
         switch kind {
         case .selection:
             selectionGenerator.selectionChanged()

@@ -35,10 +35,17 @@ enum FeedbackCue: String, CaseIterable, Equatable, Sendable {
         }
     }
 
+    /// True for cues that follow Face ID / biometric signing and should wait
+    /// until the app is active again (and past Face ID's own unlock haptic) so
+    /// iOS does not silently drop or mask them.
+    var awaitsActiveAfterBiometric: Bool {
+        self == .sent || self == .failed
+    }
+
     /// Tactile pattern for devices with a haptic engine; nil for sound-only cues.
     var hapticKind: FeedbackHapticKind? {
         switch self {
-        case .sent: return .impactMedium
+        case .sent: return .success
         case .settled: return .success
         case .undo: return .impactLight
         case .failed: return .error
@@ -244,5 +251,96 @@ struct IncomingFeedbackTracker {
         case .done: return 1
         default: return 0
         }
+    }
+}
+
+/// Coordinates iOS send/error cues around Face ID dismissal so haptics and chimes
+/// are neither silently dropped while the app is `.inactive` nor masked by Face ID's
+/// own unlock tap on Dynamic Island devices.
+struct PostBiometricFeedbackScheduler: Equatable, Sendable {
+    enum AppLifecycleState: Equatable, Sendable {
+        case active
+        case inactive
+        case background
+    }
+
+    enum Action: Equatable, Sendable {
+        case playNow(FeedbackCue)
+        case playAfter(FeedbackCue, TimeInterval)
+        case deferred
+        case drop
+    }
+
+    private struct DeferredCue: Equatable, Sendable {
+        let cue: FeedbackCue
+        let expiresAt: Date
+    }
+
+    let biometricSettleDelay: TimeInterval
+    let activeResumeSettleDelay: TimeInterval
+    let deferralTTL: TimeInterval
+
+    private var lastBiometricAt: Date?
+    private var lastActiveAt: Date?
+    private var deferred: DeferredCue?
+
+    init(
+        biometricSettleDelay: TimeInterval = 0.25,
+        activeResumeSettleDelay: TimeInterval = 0.12,
+        deferralTTL: TimeInterval = 3.0
+    ) {
+        self.biometricSettleDelay = biometricSettleDelay
+        self.activeResumeSettleDelay = activeResumeSettleDelay
+        self.deferralTTL = deferralTTL
+    }
+
+    mutating func noteBiometricAuthFinished(at now: Date = Date()) {
+        lastBiometricAt = now
+    }
+
+    mutating func noteEnteredBackground() {
+        deferred = nil
+    }
+
+    mutating func noteDidBecomeActive(at now: Date = Date()) -> Action? {
+        lastActiveAt = now
+        guard let pending = deferred else { return nil }
+        deferred = nil
+        guard now <= pending.expiresAt else { return nil }
+        let delay = max(activeResumeSettleDelay, remainingBiometricDelay(at: now))
+        return delay > 0 ? .playAfter(pending.cue, delay) : .playNow(pending.cue)
+    }
+
+    mutating func schedule(
+        _ cue: FeedbackCue,
+        state: AppLifecycleState,
+        at now: Date = Date()
+    ) -> Action {
+        if state == .background {
+            return .drop
+        }
+        guard cue.awaitsActiveAfterBiometric else {
+            return .playNow(cue)
+        }
+        if state == .inactive {
+            deferred = DeferredCue(cue: cue, expiresAt: now.addingTimeInterval(deferralTTL))
+            return .deferred
+        }
+        let delay = max(remainingBiometricDelay(at: now), remainingActiveResumeDelay(at: now))
+        return delay > 0 ? .playAfter(cue, delay) : .playNow(cue)
+    }
+
+    private func remainingBiometricDelay(at now: Date) -> TimeInterval {
+        guard let lastBiometricAt else { return 0 }
+        let elapsed = now.timeIntervalSince(lastBiometricAt)
+        guard elapsed >= 0, elapsed < biometricSettleDelay else { return 0 }
+        return biometricSettleDelay - elapsed
+    }
+
+    private func remainingActiveResumeDelay(at now: Date) -> TimeInterval {
+        guard let lastActiveAt else { return 0 }
+        let elapsed = now.timeIntervalSince(lastActiveAt)
+        guard elapsed >= 0, elapsed < activeResumeSettleDelay else { return 0 }
+        return activeResumeSettleDelay - elapsed
     }
 }

@@ -52,10 +52,10 @@ final class FeedbackTests: XCTestCase {
     // MARK: - Gate Policy
 
     func testGateRespectsTogglesAndVoiceMode() {
-        // Normal user action: both sound and haptic.
+        // Normal user action: both sound and distinct success double-tap haptic.
         XCTAssertEqual(
             FeedbackGate.evaluate(cue: .sent, soundsEnabled: true, hapticsEnabled: true, isVoiceActive: false, isForeground: true),
-            .init(playSound: true, haptic: .impactMedium)
+            .init(playSound: true, haptic: .success)
         )
 
         // Independent toggles.
@@ -297,5 +297,75 @@ final class FeedbackTests: XCTestCase {
         // Every sounding cue has a distinct waveform.
         let unique = Set(rendered.values)
         XCTAssertEqual(unique.count, rendered.count, "Expected distinct waveforms for every sounding cue")
+    }
+
+    // MARK: - Post-Biometric Feedback Scheduler
+
+    func testPostBiometricSchedulerDefersWhileInactiveAndFlushesOnActive() {
+        var scheduler = PostBiometricFeedbackScheduler(
+            biometricSettleDelay: 0.25,
+            activeResumeSettleDelay: 0.12,
+            deferralTTL: 3.0
+        )
+        let t0 = Date(timeIntervalSince1970: 5_000)
+
+        // Face ID finishes, relay replies 50ms later while Face ID sheet is still dismissing (.inactive).
+        scheduler.noteBiometricAuthFinished(at: t0)
+        XCTAssertEqual(
+            scheduler.schedule(.sent, state: .inactive, at: t0.addingTimeInterval(0.05)),
+            .deferred
+        )
+
+        // App becomes active 150ms after Face ID: flushes with the remaining biometric settle beat (0.12s > 0.10s).
+        XCTAssertEqual(
+            scheduler.noteDidBecomeActive(at: t0.addingTimeInterval(0.15)),
+            .playAfter(.sent, 0.12)
+        )
+
+        // A second didBecomeActive does not replay the same cue.
+        XCTAssertNil(scheduler.noteDidBecomeActive(at: t0.addingTimeInterval(0.5)))
+    }
+
+    func testPostBiometricSchedulerDropsOnBackgroundAndExpiry() {
+        var scheduler = PostBiometricFeedbackScheduler(
+            biometricSettleDelay: 0.25,
+            activeResumeSettleDelay: 0.12,
+            deferralTTL: 3.0
+        )
+        let t0 = Date(timeIntervalSince1970: 6_000)
+
+        XCTAssertEqual(scheduler.schedule(.sent, state: .background, at: t0), .drop)
+        XCTAssertEqual(scheduler.schedule(.failed, state: .inactive, at: t0), .deferred)
+        scheduler.noteEnteredBackground()
+        XCTAssertNil(scheduler.noteDidBecomeActive(at: t0.addingTimeInterval(0.5)))
+
+        // Deferred cue that stays inactive past TTL is dropped.
+        XCTAssertEqual(scheduler.schedule(.sent, state: .inactive, at: t0.addingTimeInterval(1)), .deferred)
+        XCTAssertNil(scheduler.noteDidBecomeActive(at: t0.addingTimeInterval(5)))
+    }
+
+    func testPostBiometricSchedulerDelaysOnlyRecentBiometricCuesWhenActive() {
+        var scheduler = PostBiometricFeedbackScheduler(
+            biometricSettleDelay: 0.25,
+            activeResumeSettleDelay: 0.12,
+            deferralTTL: 3.0
+        )
+        let t0 = Date(timeIntervalSince1970: 7_000)
+
+        // Dynamic Island Face ID kept the app active; relay finishes 50ms later -> wait remaining 200ms.
+        scheduler.noteBiometricAuthFinished(at: t0)
+        if case .playAfter(let cue, let delay) = scheduler.schedule(.sent, state: .active, at: t0.addingTimeInterval(0.05)) {
+            XCTAssertEqual(cue, .sent)
+            XCTAssertEqual(delay, 0.20, accuracy: 0.001)
+        } else {
+            XCTFail("Expected delayed playback right after biometric auth")
+        }
+
+        // Non-biometric cues still play immediately with zero delay.
+        XCTAssertEqual(scheduler.schedule(.settled, state: .active, at: t0.addingTimeInterval(0.05)), .playNow(.settled))
+        XCTAssertEqual(scheduler.schedule(.choiceTap, state: .active, at: t0.addingTimeInterval(0.05)), .playNow(.choiceTap))
+
+        // Once the biometric settle window has passed, .sent plays immediately.
+        XCTAssertEqual(scheduler.schedule(.sent, state: .active, at: t0.addingTimeInterval(0.30)), .playNow(.sent))
     }
 }
