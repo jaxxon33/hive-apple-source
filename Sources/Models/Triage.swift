@@ -25,6 +25,12 @@ enum TriageStatus: String, Codable {
     case inFlight = "in_flight"
     case snoozed
     case settled
+
+    /// A status added by a newer server reads as in flight: the thread stays in
+    /// the open list without alerting, instead of the whole inbox failing to load.
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .inFlight
+    }
 }
 
 struct StatusCounts: Codable {
@@ -160,6 +166,11 @@ struct InboxSnapshot {
 enum ProgressState: String, Decodable, Equatable, Hashable {
     case inProgress, question, review, done
 
+    /// A state added by a newer server reads as in progress: not asking, not done.
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .inProgress
+    }
+
     var label: String {
         switch self {
         case .inProgress: return "In progress"
@@ -227,20 +238,35 @@ struct ParsedProgressCard: Decodable, Equatable, Hashable {
     let approval: ParsedApproval?
 }
 
+extension ParsedProgressCard {
+    private enum CodingKeys: String, CodingKey { case agent, replyIds, state, approval }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        agent = try container.decode(String.self, forKey: .agent)
+        replyIds = try container.decode([String].self, forKey: .replyIds)
+        state = try container.decode(ProgressState.self, forKey: .state)
+        // An approval this version cannot read (say, a new decision) must never
+        // offer Approve or Deny. The card still shows the agent's message.
+        approval = try? container.decodeIfPresent(ParsedApproval.self, forKey: .approval)
+    }
+}
+
 /// One visual thread item returned by hive-api (`ThreadRead.items`).
 enum ParsedThreadItem: Decodable, Equatable, Hashable {
     case message(eventId: String)
     case card(ParsedProgressCard)
+    /// A kind added by a newer server; see `ProgressCards.items(from:)`.
+    case unknown
 
     private enum CodingKeys: String, CodingKey { case kind, eventId, card }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let kind = try container.decode(String.self, forKey: .kind)
-        if kind == "card" {
-            self = .card(try container.decode(ParsedProgressCard.self, forKey: .card))
-        } else {
-            self = .message(eventId: try container.decode(String.self, forKey: .eventId))
+        switch try container.decode(String.self, forKey: .kind) {
+        case "message": self = .message(eventId: try container.decode(String.self, forKey: .eventId))
+        case "card": self = .card(try container.decode(ParsedProgressCard.self, forKey: .card))
+        default: self = .unknown
         }
     }
 }
