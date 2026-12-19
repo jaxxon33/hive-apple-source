@@ -643,7 +643,7 @@ struct ThreadView: View {
         .environment(\.threadReplyRequest, $replyRequest)
         .hiveComposerPresentation(item: $replyRequest) { request in
             ComposerView(channelId: request.channelId, rootId: request.rootId, initialRecipient: request.recipient,
-                         visibleRoot: { [route = $path] in RootView.viewingRootId(for: route.wrappedValue) })
+                         visibleRoot: currentScreen)
         }
         .hiveComposerPresentation(isPresented: $showCanvas) {
             if let thread { ProjectCanvasView(channelId: thread.channelId) }
@@ -704,6 +704,10 @@ struct ThreadView: View {
     }
 
     #if HIVE2
+    private var currentScreen: () -> String? {
+        { [route = $path] in RootView.viewingRootId(for: route.wrappedValue) }
+    }
+
     private var threadSearchButton: some View {
         Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }
             .accessibilityLabel("Search this thread")
@@ -727,10 +731,6 @@ struct ThreadView: View {
 
     private func quickReplyAnswered(_ event: ThreadEvent, owner: String) -> Bool {
         quickReplies.delivered.contains(event.id) || QuickReply.answered(event)
-    }
-
-    private var currentScreen: () -> String? {
-        { [route = $path] in RootView.viewingRootId(for: route.wrappedValue) }
     }
 
     private func savedQuickReply(_ event: ThreadEvent, owner: String) -> String? {

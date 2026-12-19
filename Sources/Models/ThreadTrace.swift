@@ -73,4 +73,3 @@ final class ThreadTrace {
         }.joined(separator: "\n")
     }
 }
-
