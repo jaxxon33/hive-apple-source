@@ -90,8 +90,12 @@ struct ProjectCanvasView: View {
                     tags: [["e", event.id], ["p", author]], content: emoji)
                 snapshot = try await client.toolRead("/api/reactions?root=\(rootId)", as: ReactionSnapshot.self, signer: signer)
                 await signer.release()
+                FeedbackEngine.shared.play(.choiceTap)
             } catch { await signer.release(); throw error }
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = error.localizedDescription
+            FeedbackEngine.shared.play(.failed)
+        }
     }
 }
 
@@ -110,6 +114,7 @@ struct ProjectCanvasView: View {
         guard let approval = card.approval else { return }
         let asked = approval.action
         busy = true; error = nil
+        FeedbackEngine.shared.play(.choiceTap)
         defer { busy = false }
         do {
             let client = store.client
@@ -145,8 +150,13 @@ struct ProjectCanvasView: View {
                     tags: tags, content: content)
                 await signer.release()
             } catch { await signer.release(); throw error }
+            FeedbackEngine.shared.noteLocalSend(eventId: nil, rootId: rootId)
+            FeedbackEngine.shared.play(.sent)
             await store.refresh()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = error.localizedDescription
+            FeedbackEngine.shared.play(.failed)
+        }
     }
 }
 
@@ -182,6 +192,7 @@ struct ProjectCanvasView: View {
 
     func schedule(_ selection: Selection, store: HiveStore) {
         guard pending == nil, !sending, !delivered.contains(selection.event.id) else { return }
+        FeedbackEngine.shared.play(.choiceTap)
         pending = selection
         timer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(2)) }
@@ -193,10 +204,14 @@ struct ProjectCanvasView: View {
         }
     }
 
-    func undo() {
+    func undo(userInitiated: Bool = false) {
+        let hadPending = pending != nil
         timer?.cancel()
         timer = nil
         pending = nil
+        if userInitiated && hadPending {
+            FeedbackEngine.shared.play(.undo)
+        }
     }
 
     private func send(_ selection: Selection, store: HiveStore) async {
@@ -233,9 +248,12 @@ struct ProjectCanvasView: View {
                 } catch { await signer.release(); throw error }
             }
             delivered.insert(event.id)
+            FeedbackEngine.shared.noteLocalSend(eventId: nil, rootId: selection.rootId)
+            FeedbackEngine.shared.play(.sent)
             await store.refresh()
         } catch {
             failed[event.id] = (selection, error.localizedDescription)
+            FeedbackEngine.shared.play(.failed)
         }
     }
 }

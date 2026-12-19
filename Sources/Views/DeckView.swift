@@ -8,6 +8,7 @@ struct DeckView: View {
     @Binding var path: [RootView.Route]
     @State private var queue: DeckQueue?
     @State private var drag: CGFloat = 0
+    @State private var crossedSwipeThreshold = false
     @State private var showSnooze = false
     @State private var showSetTime = false
     @State private var flying = false
@@ -175,8 +176,16 @@ struct DeckView: View {
                 let translation = value.translation
                 if abs(translation.height) > abs(translation.width) { return }
                 drag = translation.width
+                let crossed = abs(translation.width) >= 64
+                if crossed && !crossedSwipeThreshold {
+                    crossedSwipeThreshold = true
+                    FeedbackEngine.shared.play(.swipeThreshold)
+                } else if !crossed {
+                    crossedSwipeThreshold = false
+                }
             }
             .onEnded { value in
+                crossedSwipeThreshold = false
                 if busy {
                     holdOpen()
                     springBack()
@@ -226,6 +235,7 @@ struct DeckView: View {
         guard !busy, !flying, case .card = place else { return }
         guard store.canTriage else {
             actionError = store.cachedInboxAt != nil ? "Connect to the server to make changes." : (store.scope == "view" ? "This device is view-only." : "Connect Hive to Buzz in Settings to settle and snooze.")
+            FeedbackEngine.shared.play(.failed)
             springBack()
             return
         }

@@ -17,6 +17,7 @@ struct WatchRootView: View {
         }
         .task { await model.refresh() }
         .onChange(of: scenePhase) { _, phase in
+            model.setForeground(phase == .active)
             if phase == .active { Task { await model.refresh() } }
         }
     }
@@ -50,6 +51,7 @@ struct NeedsYouList: View {
     @EnvironmentObject private var model: WatchModel
     @Binding var path: [String]
     @Binding var showsPhoneTest: Bool
+    @AppStorage(FeedbackPreferences.hapticsEnabledKey) private var hapticsEnabled = FeedbackPreferences.defaultHapticsEnabled
 
     var body: some View {
         List {
@@ -77,6 +79,11 @@ struct NeedsYouList: View {
                 }
                 .disabled(model.refreshing)
                 .accessibilityIdentifier("watch.refresh")
+                Toggle("Haptics", isOn: $hapticsEnabled)
+                    .accessibilityIdentifier("watch.haptics")
+                    .onChange(of: hapticsEnabled) { _, on in
+                        if on { WatchFeedback.play(.tap) }
+                    }
             }
         }
         .navigationTitle("Hive 2")
@@ -184,9 +191,11 @@ struct ReaderView: View {
 
     private func run(_ item: WatchItem, _ action: WatchTriageAction, _ preset: SnoozePreset?) async {
         let next = nextRootId(after: item)
+        WatchFeedback.play(.tap)
         working = true
         let reply = await model.perform(item, action: action, preset: preset)
         working = false
+        WatchFeedback.play(reply.outcome == .confirmed ? .success : .failure)
         var detail: String?
         // Read back what the server holds, also when it differs from what was asked.
         if (action == .snooze && reply.outcome == .confirmed) || reply.snoozeUntil != nil {

@@ -33,6 +33,9 @@ enum VoiceSpeechError: LocalizedError {
 /// interruption is reported once and ends the turn; the session is never re-activated.
 @MainActor
 final class VoiceAudioSession {
+    private static var activeCount = 0
+    static var isAnyActive: Bool { activeCount > 0 }
+
     private var observer: NSObjectProtocol?
     private(set) var isActive = false
 
@@ -44,7 +47,10 @@ final class VoiceAudioSession {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetooth, .defaultToSpeaker])
         try session.setActive(true)
-        isActive = true
+        if !isActive {
+            isActive = true
+            Self.activeCount += 1
+        }
         observer = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: session, queue: .main
         ) { note in
@@ -59,6 +65,7 @@ final class VoiceAudioSession {
         observer = nil
         guard isActive else { return }
         isActive = false
+        Self.activeCount = max(0, Self.activeCount - 1)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }

@@ -36,6 +36,7 @@ final class HiveStore: ObservableObject {
         pairingTask?.cancel(); pairingTask = nil
         pairing = nil; pairingError = nil; scope = nil; deviceLabel = nil
         payload = nil; usage = nil; agentTiles = nil; gx10 = nil; error = nil; notice = nil; undoOffer = nil
+        FeedbackEngine.shared.resetIncoming()
         #if HIVE2
         clearSavedInbox()
         let wasActive = activityTask != nil
@@ -318,6 +319,7 @@ final class HiveStore: ObservableObject {
             payload = fresh
             cachedInboxAt = nil
             error = nil
+            FeedbackEngine.shared.observeIncoming(payload: fresh)
             #if HIVE2
             if status.paired, let key = inboxKey(for: client.baseURL, credential: triageCredential) {
                 try? InboxSnapshot.appCache?.save(fresh, using: key)
@@ -421,6 +423,7 @@ final class HiveStore: ObservableObject {
         if address == client.baseURL, previous != token {
             inboxReadGeneration += 1
             clearSavedInbox()
+            FeedbackEngine.shared.resetIncoming()
             telemetryConfigCheckedAt = nil
         }
         #endif
@@ -433,6 +436,7 @@ final class HiveStore: ObservableObject {
         DeviceToken.clear()
         inboxReadGeneration += 1
         scope = nil
+        FeedbackEngine.shared.resetIncoming()
         #if HIVE2
         clearSavedInbox()
         telemetryConfigCheckedAt = nil
@@ -450,16 +454,19 @@ final class HiveStore: ObservableObject {
     func perform(_ label: String, undoRoot: String? = nil, _ work: @escaping (HiveClient) async throws -> Void) async -> Bool {
         guard cachedInboxAt == nil else {
             notice = "Connect to the server to make changes."
+            FeedbackEngine.shared.play(.failed)
             return false
         }
         do {
             try await work(client)
             notice = label
+            FeedbackEngine.shared.play(.settled)
             if let undoRoot { offerUndo(label, rootId: undoRoot) }
             await refresh()
             return true
         } catch {
             notice = error.localizedDescription
+            FeedbackEngine.shared.play(.failed)
             return false
         }
     }
@@ -490,8 +497,10 @@ final class HiveStore: ObservableObject {
         do {
             let undone = try await client.undo(rootId: offer.rootId)
             notice = undone ? "Undone" : "Too late to undo: the thread changed."
+            FeedbackEngine.shared.play(undone ? .undo : .failed)
         } catch {
             notice = error.localizedDescription
+            FeedbackEngine.shared.play(.failed)
         }
         await refresh()
     }

@@ -52,12 +52,14 @@ enum PushPayload {
 }
 
 enum PushForeground {
-    enum Presentation: Equatable { case bannerAndSound, listOnly }
+    enum Presentation: Equatable { case bannerAndSound, bannerOnly, listOnly }
 
-    /// Don't interrupt the thread Paul is already reading.
-    static func presentation(rootId: String?, viewing: String?) -> Presentation {
+    /// Don't interrupt the thread currently being read. When in-app chimes (or
+    /// voice mode) handle foreground audio, omit the push sound so tones never
+    /// double-fire.
+    static func presentation(rootId: String?, viewing: String?, suppressSound: Bool = false) -> Presentation {
         if let rootId, rootId == viewing { return .listOnly }
-        return .bannerAndSound
+        return suppressSound ? .bannerOnly : .bannerAndSound
     }
 }
 

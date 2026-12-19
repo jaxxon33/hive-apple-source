@@ -494,6 +494,8 @@ struct ComposerView: View {
         #endif
     }
     private func finish(eventId: String? = nil) {
+        FeedbackEngine.shared.noteLocalSend(eventId: eventId, rootId: rootId ?? eventId)
+        FeedbackEngine.shared.play(.sent)
         #if HIVE2 && os(iOS)
         if usedVoice, let eventId { watchForReply(eventId: eventId) }
         usedVoice = false
@@ -648,8 +650,10 @@ struct ComposerView: View {
         listener = current
         editorFocused = false
         let names = members.map(\.title) + store.channels.map(\.channelName)
+        FeedbackEngine.shared.play(.voiceStart)
         let result = await current.listen(mode: .dictation, setup: setup,
                                           contextualStrings: Array(Set(names)), policy: .manual)
+        FeedbackEngine.shared.play(.voiceStop)
         audio.end()
         listener = nil
         guard !Task.isCancelled else { return }
@@ -749,6 +753,7 @@ struct ComposerView: View {
                 uploading = false
                 #endif
                 self.error = error.localizedDescription
+                FeedbackEngine.shared.play(.failed)
                 saveDraft()
             }
             busy = false
