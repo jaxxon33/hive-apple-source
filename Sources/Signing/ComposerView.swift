@@ -99,6 +99,13 @@ struct ComposerView: View {
 
     @Environment(\.hiveTextScale) private var textScale
     private var draftKey: String { ComposerDraftStore.key(baseURL: store.baseURLString, channelId: channelId, rootId: rootId) }
+    /// Where this message goes, shown above the text so a reply in the wrong thread is noticed before Send.
+    private var destination: String? {
+        guard let rootId else {
+            return store.channels.first { $0.channelId == channelId }.map { "New thread in \($0.title)" }
+        }
+        return store.payload?.threads.first { $0.rootId == rootId }.map { "Replying in \($0.channelTitle) · \($0.displayTitle)" }
+    }
     private var attachmentTotal: Int {
         #if !os(tvOS)
         attachments.count + staged.count
@@ -173,6 +180,10 @@ struct ComposerView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    if let destination {
+                        Text(destination).hiveFont(.callout).bold().lineLimit(2)
+                            .accessibilityIdentifier("composer-destination")
+                    }
                     #if os(tvOS)
                     TextField("Message — select to type or dictate", text: $text)
                         .focused($messageFocused)

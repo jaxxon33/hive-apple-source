@@ -89,6 +89,66 @@ final class ChatToolsUITests: XCTestCase {
         XCTAssertTrue(send.isEnabled, "Undo must keep the answers available and avoid a signing attempt.")
     }
 
+    /// The reply box names the thread it posts to. Opening another thread over an unsent
+    /// reply (a tapped notification takes the same route as this link) closes the reply,
+    /// keeps its draft with the first thread, and the next reply names the second.
+    func testReplyNamesItsThreadAndKeepsTheDraftThere() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-baseURL", "http://127.0.0.1:18770"]
+        app.launch()
+        let settings = app.buttons["Settings"].firstMatch
+        let connect = app.buttons["Connect to Buzz"]
+        let disconnect = app.buttons["Disconnect from Buzz on this device"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        press(settings, until: { connect.exists || disconnect.exists })
+        if connect.waitForExistence(timeout: 3) { press(connect) }
+        XCTAssertTrue(disconnect.waitForExistence(timeout: 10))
+        app.terminate(); app.launch()
+
+        let first = try XCTUnwrap(URL(string: "hive2://thread/" + String(repeating: "d", count: 64)))
+        let second = try XCTUnwrap(URL(string: "hive2://thread/" + String(repeating: "8", count: 64)))
+        let firstMark = app.buttons["quick-reply-yes-" + String(repeating: "e", count: 64)]
+        let secondMark = app.buttons["quick-reply-send-" + String(repeating: "9", count: 64)]
+        let reply = app.buttons["Reply"].firstMatch
+        let message = app.textViews["Message text"].firstMatch
+        let destination = app.staticTexts["composer-destination"]
+        let close = app.buttons["Close"].firstMatch
+
+        app.open(first)
+        XCTAssertTrue(firstMark.waitForExistence(timeout: 15), app.debugDescription)
+        press(reply, until: { message.exists })
+        XCTAssertTrue(destination.waitForExistence(timeout: 5), app.debugDescription)
+        let firstName = destination.label
+        XCTAssertTrue(firstName.hasPrefix("Replying in #"), firstName)
+        message.tap()
+        // A run that stopped early leaves its draft behind.
+        if let left = message.value as? String, !left.isEmpty {
+            message.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: left.count))
+        }
+        message.typeText("for the first thread")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "Reply names its thread"; shot.lifetime = .keepAlways; add(shot)
+
+        app.open(second)
+        XCTAssertTrue(secondMark.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5), "The first thread's reply must not stay open over the second.")
+        press(reply, until: { message.exists })
+        XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        XCTAssertTrue(destination.label.contains("Multiple choice fixture"), destination.label)
+        XCTAssertNotEqual(destination.label, firstName)
+        XCTAssertFalse((message.value as? String ?? "").contains("for the first thread"))
+        press(close, until: { !message.exists })
+
+        app.open(first)
+        XCTAssertTrue(firstMark.waitForExistence(timeout: 15))
+        press(reply, until: { message.exists })
+        XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        XCTAssertEqual(destination.label, firstName)
+        XCTAssertEqual(message.value as? String, "for the first thread")
+        message.tap()
+        message.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 30))
+        press(close, until: { !message.exists })
+    }
+
     func testProjectCanvasAfterPairingAndNewDMSigningBoundary() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-baseURL", "http://127.0.0.1:18770"]
