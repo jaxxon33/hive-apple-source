@@ -377,7 +377,7 @@ final class PendingSendNudgeCenter {
         let content = UNMutableNotificationContent()
         content.title = payload.title
         content.body = payload.body
-        content.sound = .default
+        content.sound = UNNotificationSound(named: UNNotificationSoundName(PushSound.needsYou))
         content.userInfo = payload.userInfo
 
         let trigger: UNNotificationTrigger? = delay > 0
