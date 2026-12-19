@@ -178,6 +178,7 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
 /// tapped thread, tracks which thread is on screen and clears the badge at zero.
 struct PushNavigation: ViewModifier {
     @Binding var path: [RootView.Route]
+    @State private var pendingOpen = PendingThreadOpen()
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var store: HiveStore
     @ObservedObject private var push = PushCenter.shared
@@ -185,7 +186,10 @@ struct PushNavigation: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task(id: store.scope) { await push.sync(store) }
-            .onChange(of: store.baseURLString) { _, _ in push.uploadToken() }
+            .onChange(of: store.baseURLString) { _, _ in
+                pendingOpen.invalidate()
+                push.uploadToken()
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await push.sync(store) } }
             }
@@ -196,11 +200,17 @@ struct PushNavigation: ViewModifier {
                     push.pendingRootId = rootId
                 }
             }
-            .onChange(of: path) { _, path in push.viewingRootId = Self.viewing(path) }
+            .onChange(of: path) { _, path in
+                pendingOpen.invalidate()
+                push.viewingRootId = Self.viewing(path)
+            }
             .onChange(of: push.pendingRootId, initial: true) { _, rootId in
                 guard let rootId else { return }
                 push.pendingRootId = nil
-                Task { await open(rootId) }
+                let token = pendingOpen.begin()
+                let origin = path
+                let server = store.baseURLString
+                Task { await open(rootId, token: token, origin: origin, server: server) }
             }
             .onChange(of: store.payload?.needsYou) { _, count in
                 if count == 0 { UNUserNotificationCenter.current().setBadgeCount(0) }
@@ -216,8 +226,13 @@ struct PushNavigation: ViewModifier {
         }
     }
 
-    private func open(_ rootId: String) async {
+    private func open(_ rootId: String, token: UUID, origin: [RootView.Route], server: String) async {
         if store.payload?.threads.contains(where: { $0.rootId == rootId }) != true { await store.refresh() }
+        // A slow refresh must not override a later tap, link, or server switch.
+        guard pendingOpen.accepts(token), path == origin, store.baseURLString == server else {
+            ThreadTrace.shared.record(.superseded, rootId, screen: Self.viewing(path))
+            return
+        }
         guard let thread = store.payload?.threads.first(where: { $0.rootId == rootId }) else { return }
         path = [.thread(thread)]
     }

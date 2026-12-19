@@ -1,6 +1,17 @@
 import XCTest
 
 final class PushTests: XCTestCase {
+    func testDelayedOpenCannotReplaceNewerNavigation() {
+        var pending = PendingThreadOpen()
+        let slow = pending.begin()
+        let newer = pending.begin()
+        XCTAssertTrue(pending.accepts(newer))
+        XCTAssertFalse(pending.accepts(slow))
+        pending.invalidate() // a manual navigation or server change
+        XCTAssertFalse(pending.accepts(newer))
+        XCTAssertFalse(pending.accepts(slow))
+    }
+
     func testTokenIsLowercaseHex() {
         XCTAssertEqual(PushToken.hex(Data([0x00, 0xAB, 0x0F, 0xFF])), "00ab0fff")
     }

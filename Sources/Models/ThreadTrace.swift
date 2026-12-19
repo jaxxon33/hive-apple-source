@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 final class ThreadTrace {
     enum Step: String, Codable {
-        case ignored, card, keyboard, search, notification, link, resume, route, visible
+        case ignored, card, keyboard, search, notification, link, superseded, resume, route, visible
         case reply, voice, send, blocked, submit, sent, recovered, failed
     }
 
