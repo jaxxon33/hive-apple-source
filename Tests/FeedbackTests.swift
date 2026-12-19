@@ -368,4 +368,24 @@ final class FeedbackTests: XCTestCase {
         // Once the biometric settle window has passed, .sent plays immediately.
         XCTAssertEqual(scheduler.schedule(.sent, state: .active, at: t0.addingTimeInterval(0.30)), .playNow(.sent))
     }
+    func testBundledLockScreenPushSoundsExistAndAreValidWAV() throws {
+        let bundle = Bundle(for: FeedbackTests.self)
+        for filename in PushSound.allBundled {
+            let parts = filename.split(separator: ".")
+            XCTAssertEqual(parts.count, 2)
+            let url = try XCTUnwrap(
+                bundle.url(forResource: String(parts[0]), withExtension: String(parts[1])),
+                "Missing bundled push sound \(filename)"
+            )
+            let data = try Data(contentsOf: url)
+            XCTAssertGreaterThan(data.count, 44, "WAV header + samples required for \(filename)")
+            XCTAssertEqual(String(data: data.prefix(4), encoding: .ascii), "RIFF")
+            XCTAssertEqual(String(data: data.subdata(in: 8..<12), encoding: .ascii), "WAVE")
+            // iOS requires custom push sounds to be under 30 seconds.
+            let sampleBytes = data.count - 44
+            let durationSeconds = Double(sampleBytes) / Double(ToneSynthesizer.sampleRate * 2)
+            XCTAssertGreaterThan(durationSeconds, 0.05)
+            XCTAssertLessThan(durationSeconds, 5.0)
+        }
+    }
 }

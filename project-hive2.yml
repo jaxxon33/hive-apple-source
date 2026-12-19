@@ -56,6 +56,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources/Hive2/iOS
+      - path: Resources/Hive2/Sounds
     # Registers hive2:// so the Needs-you widget can open a thread, another app can open a new thread
     # (hive2://new-thread?channel=general&agent=<handle>), and the CarPlay scene. Xcode merges this with the generated keys.
     info:
@@ -153,6 +154,7 @@ targets:
       - path: Sources/WatchBridge/WatchTriageExecutor.swift
       - path: Sources/Models/Triage.swift
       - path: Sources/Feedback/FeedbackPolicy.swift
+      - path: Resources/Hive2/Sounds
       # The commit stamp, so scripts/verify-watch.sh can prove what was built.
       - path: Sources/App/BuildInfo.swift
     settings:
@@ -270,7 +272,7 @@ targets:
     type: bundle.unit-test
     platform: iOS
     deploymentTarget: "17.0"
-    sources: [Sources/Services/ServerAddress.swift, Sources/Models/HostedProviderDraft.swift, Tests/MarkdownBlocksTests.swift, Sources/Models/MarkdownBlocks.swift, Tests/ScheduledJobTests.swift, Sources/Models/ScheduledJob.swift, Tests/RoutineTests.swift, Sources/Models/Routine.swift, Tests/DesktopTests.swift, Sources/Models/Desktop.swift, Sources/Models/DesktopControlAddress.swift, Tests/AgentColourTests.swift, Sources/Models/AgentColour.swift, Tests/AttentionStateTests.swift, Sources/Models/AttentionState.swift, Tests/ShareContentTests.swift, Sources/Sharing/ShareContent.swift, Tests/ChatToolsTests.swift, Sources/Models/ChatTools.swift, Tests/SigningTests.swift, Tests/screenshot-fixture.png, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift, Sources/Signing/TVPosting.swift, Tests/WorkingActivityTests.swift, Sources/Models/WorkingActivity.swift, Tests/TVPostingPermissionTests.swift, Tests/RecipientOrderTests.swift, Sources/Models/RecipientOrder.swift, Tests/SearchOrderTests.swift, Tests/PushTests.swift, Sources/Models/Push.swift, Tests/WatchBridgeTests.swift, Tests/NeedsYouWidgetTests.swift, Tests/NewThreadLinkTests.swift, Sources/App/NewThreadLink.swift, Sources/WatchBridge/NeedsYouWidget.swift, Sources/WatchBridge/WatchProtocol.swift, Sources/WatchBridge/WatchTriageExecutor.swift, Sources/Models/Triage.swift, Tests/VoiceConversationTests.swift, Tests/AgentReplyWatchTests.swift, Sources/Voice/AgentReplyWatch.swift, Tests/VoiceReportTests.swift, Tests/VoiceSpeechPolicyTests.swift, Sources/Voice/VoiceReport.swift, Sources/Voice/VoiceConversation.swift, Sources/Voice/VoiceSpeechPolicy.swift, Tests/CarPlayVoicePolicyTests.swift, Sources/Voice/CarPlayVoicePolicy.swift, Tests/ComposerDraftStoreTests.swift, Sources/Voice/ComposerDraftStore.swift, Tests/RoutineProposalTests.swift, Sources/Models/RoutineProposal.swift, Tests/FeedbackTests.swift, Sources/Feedback/FeedbackPolicy.swift, Sources/Feedback/ToneSynthesizer.swift]
+    sources: [Sources/Services/ServerAddress.swift, Sources/Models/HostedProviderDraft.swift, Tests/MarkdownBlocksTests.swift, Sources/Models/MarkdownBlocks.swift, Tests/ScheduledJobTests.swift, Sources/Models/ScheduledJob.swift, Tests/RoutineTests.swift, Sources/Models/Routine.swift, Tests/DesktopTests.swift, Sources/Models/Desktop.swift, Sources/Models/DesktopControlAddress.swift, Tests/AgentColourTests.swift, Sources/Models/AgentColour.swift, Tests/AttentionStateTests.swift, Sources/Models/AttentionState.swift, Tests/ShareContentTests.swift, Sources/Sharing/ShareContent.swift, Tests/ChatToolsTests.swift, Sources/Models/ChatTools.swift, Tests/SigningTests.swift, Tests/screenshot-fixture.png, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift, Sources/Signing/TVPosting.swift, Tests/WorkingActivityTests.swift, Sources/Models/WorkingActivity.swift, Tests/TVPostingPermissionTests.swift, Tests/RecipientOrderTests.swift, Sources/Models/RecipientOrder.swift, Tests/SearchOrderTests.swift, Tests/PushTests.swift, Sources/Models/Push.swift, Tests/WatchBridgeTests.swift, Tests/NeedsYouWidgetTests.swift, Tests/NewThreadLinkTests.swift, Sources/App/NewThreadLink.swift, Sources/WatchBridge/NeedsYouWidget.swift, Sources/WatchBridge/WatchProtocol.swift, Sources/WatchBridge/WatchTriageExecutor.swift, Sources/Models/Triage.swift, Tests/VoiceConversationTests.swift, Tests/AgentReplyWatchTests.swift, Sources/Voice/AgentReplyWatch.swift, Tests/VoiceReportTests.swift, Tests/VoiceSpeechPolicyTests.swift, Sources/Voice/VoiceReport.swift, Sources/Voice/VoiceConversation.swift, Sources/Voice/VoiceSpeechPolicy.swift, Tests/CarPlayVoicePolicyTests.swift, Sources/Voice/CarPlayVoicePolicy.swift, Tests/ComposerDraftStoreTests.swift, Sources/Voice/ComposerDraftStore.swift, Tests/RoutineProposalTests.swift, Sources/Models/RoutineProposal.swift, Tests/FeedbackTests.swift, Sources/Feedback/FeedbackPolicy.swift, Sources/Feedback/ToneSynthesizer.swift, Resources/Hive2/Sounds]
     dependencies:
       - package: P256K
     settings:

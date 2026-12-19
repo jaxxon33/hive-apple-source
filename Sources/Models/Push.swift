@@ -64,6 +64,13 @@ enum PushForeground {
 }
 
 /// Settle / Snooze buttons on a thread notification (also shown on Apple Watch).
+/// Bundled lock-screen notification sound filenames referenced by hive-api APNs payloads.
+enum PushSound {
+    static let needsYou = "hive_needs_you.wav"
+    static let done = "hive_done.wav"
+    static let allBundled = [needsYou, done]
+}
+
 enum PushAction {
     static let category = "HIVE_THREAD"
     static let settle = "HIVE_SETTLE"
