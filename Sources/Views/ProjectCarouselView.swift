@@ -88,7 +88,10 @@ struct ProjectCarouselView: View {
         .onChange(of: path.isEmpty) { _, _ in order.clear() }
         #if !os(tvOS)
         // What decides where each card is. On a TV the remote's focus moves with its card.
-        .onChange(of: home.open.map { [$0.id] + threads(in: $0).flatMap { [$0.rootId, $0.displayTitle] } }) { order.moved() }
+        .onChange(of: home.open.map { threads(in: $0).map(\.rootId) }) { before, after in
+            order.changedSlots(from: before, to: after)
+        }
+        .onChange(of: home.open.map { [$0.id] + threads(in: $0).map(\.displayTitle) }) { order.moved() }
         #endif
         .task(id: inUse) {
             steady = false
@@ -409,7 +412,8 @@ private struct ProjectColumn: View {
         let now = Date()
         let allowed = order.takesTaps(at: now)
         if case .thread(let thread) = route {
-            ThreadTrace.shared.record(allowed ? .card : .ignored, thread.rootId, movementMS: order.movementMS(at: now))
+            ThreadTrace.shared.record(allowed ? .card : .ignored, thread.rootId, movementMS: order.movementMS(at: now),
+                                      previousSlot: order.previousSlot(of: thread.rootId, at: now))
         } else if !allowed {
             ThreadTrace.shared.record(.ignored, movementMS: order.movementMS(at: now))
         }

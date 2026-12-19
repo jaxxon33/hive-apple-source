@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 final class ThreadTrace {
     enum Step: String, Codable {
-        case moved, ignored, card, keyboard, search, notification, link, resume, route, visible
+        case ignored, card, keyboard, search, notification, link, resume, route, visible
         case reply, voice, send, blocked, submit, sent, recovered, failed
     }
 
@@ -15,6 +15,7 @@ final class ThreadTrace {
         let thread: String?
         let screen: String?
         let movementMS: Int?
+        let previousSlot: String?
     }
 
     static let shared = ThreadTrace(file: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
@@ -38,8 +39,9 @@ final class ThreadTrace {
         return SHA256.hash(data: Data(root.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
     }
 
-    func record(_ step: Step, _ root: String? = nil, screen: String? = nil, movementMS: Int? = nil) {
-        entries.append(Entry(time: Date(), step: step, thread: reference(root), screen: reference(screen), movementMS: movementMS))
+    func record(_ step: Step, _ root: String? = nil, screen: String? = nil, movementMS: Int? = nil, previousSlot: String? = nil) {
+        entries.append(Entry(time: Date(), step: step, thread: reference(root), screen: reference(screen),
+                             movementMS: movementMS, previousSlot: reference(previousSlot)))
         if entries.count > Self.capacity { entries.removeFirst(entries.count - Self.capacity) }
         if let file, let data = try? JSONEncoder().encode(entries) {
             try? data.write(to: file, options: .atomic)
@@ -66,6 +68,7 @@ final class ThreadTrace {
             if let thread = row.thread { line += " " + thread }
             if let screen = row.screen { line += " screen " + screen }
             if let ms = row.movementMS { line += " moved \(ms)ms ago" }
+            if let last = row.previousSlot { line += " previous slot " + last }
             return line
         }.joined(separator: "\n")
     }

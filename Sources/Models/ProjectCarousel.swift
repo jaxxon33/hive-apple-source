@@ -81,6 +81,26 @@ final class HeldOrder {
 
     private var lists: [String: [Any]] = [:]
     private var movedAt = Date.distantPast
+    private var previousSlots: [String: String] = [:]
+
+    /// Compare columns and rows, never infer where a finger was or log titles.
+    func changedSlots(from old: [[String]], to new: [[String]], at date: Date = Date()) {
+        moved(at: date)
+        slotsChanged = date
+        previousSlots.removeAll(keepingCapacity: true)
+        for (before, after) in zip(old, new) {
+            for (previous, current) in zip(before, after) where previous != current {
+                previousSlots[current] = previous
+            }
+        }
+    }
+
+    func previousSlot(of root: String, at date: Date) -> String? {
+        guard let changed = slotsChanged, (0...5).contains(date.timeIntervalSince(changed)) else { return nil }
+        return previousSlots[root]
+    }
+
+    private var slotsChanged: Date?
 
     /// `live` in the order to show it.
     func place<Item: Identifiable>(_ live: [Item], in list: String, holding: Bool) -> [Item] {
@@ -93,7 +113,11 @@ final class HeldOrder {
         return shown
     }
 
-    func clear() { lists = [:] }
+    func clear() {
+        lists = [:]
+        previousSlots.removeAll()
+        slotsChanged = nil
+    }
 
     /// Sorting again, a longer title or a line above moved the cards.
     func moved(at date: Date = Date()) { movedAt = date }

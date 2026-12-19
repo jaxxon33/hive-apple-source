@@ -763,9 +763,9 @@ struct ComposerView: View {
                     let event: SignedNostrEvent
                     let publisher = RelayPublisher(config: config)
                     if let previous {
-                        guard previous.pubkey == postingPubkey,
-                              previous.tags.filter({ $0.first == "h" || $0.first == "e" }) ==
-                                tags.filter({ $0.first == "h" || $0.first == "e" }) else { throw SigningError.wrongIdentity }
+                        guard previous.pubkey == postingPubkey else { throw SigningError.wrongIdentity }
+                        guard previous.tags.filter({ $0.first == "h" || $0.first == "e" }) ==
+                                tags.filter({ $0.first == "h" || $0.first == "e" }) else { throw SigningError.invalidEvent }
                         let recovered = try await PendingSendRecovery.resolve(previous, lookup: { stored in
                             let request = try await signer.queryRequest(event: stored, endpoint: config.nip98EventsUrl)
                             return try await publisher.contains(stored, request: request)
