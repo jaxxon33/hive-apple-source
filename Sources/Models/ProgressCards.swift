@@ -42,16 +42,19 @@ enum ThreadItem: Identifiable, Hashable {
 }
 
 enum ProgressCards {
-    /// Resolve hive-api's parsed `items` against `events`, falling back to flat messages on older servers.
+    /// Resolve hive-api's parsed `items` against `events`, falling back to flat messages on older
+    /// servers, or when a newer one sends a kind of item this version would otherwise drop.
     static func items(from read: ThreadRead?) -> [ThreadItem] {
         guard let read else { return [] }
-        guard let parsed = read.items else { return read.events.map(ThreadItem.message) }
+        guard let parsed = read.items, !parsed.contains(.unknown) else { return read.events.map(ThreadItem.message) }
         let byId = Dictionary(uniqueKeysWithValues: read.events.map { ($0.id, $0) })
         var items: [ThreadItem] = []
         for raw in parsed {
             switch raw {
             case .message(let eventId):
                 if let event = byId[eventId] { items.append(.message(event)) }
+            case .unknown:
+                break
             case .card(let card):
                 let replies = card.replyIds.compactMap { byId[$0] }
                 if !replies.isEmpty {
