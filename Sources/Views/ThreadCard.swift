@@ -7,17 +7,20 @@ struct ThreadCard: View {
     let thread: TriageThread
     /// The keyboard is on this card.
     var selected = false
+    /// Settled or snoozed while home is in front, where it keeps its place.
+    var closed = false
     let open: () -> Void
 
     var body: some View {
         let working = store.isWorking(rootId: thread.rootId)
         Button(action: open) {
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                label(CardStatus(thread, now: context.date), when: Dates.relative(thread.lastAt, now: context.date), working: working)
+                label(closed ? .closed : CardStatus(thread, now: context.date), when: Dates.relative(thread.lastAt, now: context.date), working: working)
             }
         }
         .buttonStyle(ThreadCardStyle(working: working, selected: selected))
-        .accessibilityLabel("\(thread.displayTitle), \(CardStatus(thread).label), \(thread.lastLabel), \(Dates.relative(thread.lastAt))")
+        .opacity(closed ? 0.55 : 1)
+        .accessibilityLabel("\(thread.displayTitle), \((closed ? .closed : CardStatus(thread)).label), \(thread.lastLabel), \(Dates.relative(thread.lastAt))")
         .accessibilityValue(working ? "Agent working" : "")
         .accessibilityIdentifier("thread-\(thread.rootId)")
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -25,10 +28,11 @@ struct ThreadCard: View {
     }
 
     private func label(_ status: CardStatus, when: String, working: Bool) -> some View {
-        VStack(alignment: .leading, spacing: CardLayout.lineSpacing) {
+        let ink = closed ? Color.secondary : store.tone(for: thread).ink
+        return VStack(alignment: .leading, spacing: CardLayout.lineSpacing) {
             HStack(spacing: CardLayout.lineSpacing + 2) {
-                Image(systemName: status.symbol).foregroundStyle(store.tone(for: thread).ink)
-                Text(status.label).fontWeight(.semibold).foregroundStyle(store.tone(for: thread).ink).layoutPriority(1)
+                Image(systemName: status.symbol).foregroundStyle(ink)
+                Text(status.label).fontWeight(.semibold).foregroundStyle(ink).layoutPriority(1)
                 Spacer(minLength: 8)
                 // The largest text sizes leave no room for who spoke last.
                 if !typeSize.isAccessibilitySize { Text(thread.lastLabel).foregroundStyle(.secondary) }
@@ -38,9 +42,9 @@ struct ThreadCard: View {
             .lineLimit(1)
             .hiveFont(CardLayout.detail)
             Text(thread.displayTitle).hiveFont(CardLayout.title).bold().lineLimit(2)
-            if thread.lastSnippet != thread.displayTitle, !thread.lastSnippet.isEmpty {
-                Text(thread.lastSnippet).hiveFont(CardLayout.detail).foregroundStyle(.secondary).lineLimit(1)
-            }
+            // Always there, so the first reply does not push the cards below down.
+            Text(thread.lastSnippet == thread.displayTitle || thread.lastSnippet.isEmpty ? " " : thread.lastSnippet)
+                .hiveFont(CardLayout.detail).foregroundStyle(.secondary).lineLimit(1)
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)

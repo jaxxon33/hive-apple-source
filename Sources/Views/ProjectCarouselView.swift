@@ -51,16 +51,11 @@ struct ProjectCarouselView: View {
 
     private var home: HomeProjects {
         let live = store.homeProjects
-        let all = Dictionary(store.channels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        // A project whose last thread closes keeps its place too, or the ones after it would slide over.
-        let ids = order.place(live.open.map(\.id), in: "projects", holding: holding, keeping: Set(all.keys))
-        return HomeProjects(open: ids.compactMap { all[$0] }, closed: live.closed, quiet: live.quiet)
+        return HomeProjects(open: order.place(live.open, in: "projects", holding: holding), closed: live.closed, quiet: live.quiet)
     }
 
     private func threads(in channel: TriageChannel) -> [TriageThread] {
-        let live = store.threads(in: channel.channelId)
-        let byRoot = Dictionary(live.map { ($0.rootId, $0) }, uniquingKeysWith: { first, _ in first })
-        return order.place(live.map(\.rootId), in: "threads-" + channel.channelId, holding: holding).compactMap { byRoot[$0] }
+        order.threads(in: channel, of: store, holding: holding)
     }
 
     private func content(width: CGFloat) -> some View {
@@ -91,6 +86,10 @@ struct ProjectCarouselView: View {
             }
         }
         .onChange(of: path.isEmpty) { _, _ in order.clear() }
+        #if !os(tvOS)
+        // What decides where each card is. On a TV the remote's focus moves with its card.
+        .onChange(of: home.open.map { [$0.id] + threads(in: $0).flatMap { [$0.rootId, $0.displayTitle] } }) { order.moved() }
+        #endif
         .task(id: inUse) {
             steady = false
             guard inUse else { return }
@@ -145,7 +144,7 @@ struct ProjectCarouselView: View {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: CardLayout.columnGap) {
                     ForEach(projects) { channel in
-                        ProjectColumn(channel: channel, threads: threads(in: channel), single: single, tabbed: tabbed, cursor: cursor, path: $path)
+                        ProjectColumn(channel: channel, single: single, tabbed: tabbed, cursor: cursor, order: order, holding: holding, path: $path)
                             .frame(width: columnWidth)
                             .id(channel.id)
                     }
@@ -161,6 +160,14 @@ struct ProjectCarouselView: View {
             #endif
             .scrollPosition(id: Binding(get: { lead }, set: { if let id = $0 { lead = id } }), anchor: .leading)
             .accessibilityIdentifier("project-carousel")
+            #if !os(tvOS)
+            // A line that appears in the header moves every card.
+            .background {
+                GeometryReader { lane in
+                    Color.clear.onChange(of: lane.frame(in: .global).minY) { order.moved() }
+                }
+            }
+            #endif
             // A new order or width keeps the old offset, which is now another project's.
             .onChange(of: projects.map(\.id) + ["\(columnWidth)"]) {
                 DispatchQueue.main.async { if let lead { scroller.scrollTo(lead, anchor: .leading) } }
@@ -384,25 +391,34 @@ struct ProjectCarouselView: View {
 private struct ProjectColumn: View {
     @EnvironmentObject private var store: HiveStore
     let channel: TriageChannel
-    let threads: [TriageThread]
     let single: Bool
     /// The project's name is on its tab, so the heading only links to its tools.
     let tabbed: Bool
     let cursor: String?
+    let order: HeldOrder
+    let holding: Bool
     @Binding var path: [RootView.Route]
     #if !os(tvOS)
     /// The thread at the top once scrolled; nil stays at the newest as threads arrive.
     @State private var top: String?
     #endif
 
+    /// Nothing opens right after the cards moved: the finger was aimed at what was there before.
+    private func open(_ route: RootView.Route) {
+        if order.takesTaps() { path.append(route) }
+    }
+
     var body: some View {
+        // Read here, not passed in: threads compare by id, so SwiftUI would not see a new reply in one that stays put.
+        let threads = order.threads(in: channel, of: store, holding: holding)
+        let live = Set(store.threads(in: channel.channelId).map(\.rootId))
         VStack(alignment: .leading, spacing: 0) {
-            header(threads.count)
+            header(threads.filter { live.contains($0.rootId) }.count)
             ScrollViewReader { scroller in
                 ScrollView {
                     LazyVStack(spacing: CardLayout.gap) {
                         ForEach(threads) { thread in
-                            ThreadCard(thread: thread, selected: thread.rootId == cursor) { path.append(.thread(thread)) }
+                            ThreadCard(thread: thread, selected: thread.rootId == cursor, closed: !live.contains(thread.rootId)) { open(.thread(thread)) }
                         }
                         if threads.isEmpty {
                             Text(store.isWorking(channelId: channel.channelId) ? "An agent is working. Nothing open yet." : "Nothing open now.").hiveFont(.caption).foregroundStyle(.secondary)
@@ -449,7 +465,7 @@ private struct ProjectColumn: View {
     }
 
     private func header(_ count: Int) -> some View {
-        Button { path.append(.channel(channel)) } label: {
+        Button { open(.channel(channel)) } label: {
             HStack(spacing: 8) {
                 if tabbed {
                     Text("\(count) open \(count == 1 ? "thread" : "threads") · Project tools").foregroundStyle(Tone.inFlight.ink)
@@ -507,6 +523,12 @@ struct HomeProjects {
     let closed: [TriageChannel]
     /// The closed ones with no activity for a week.
     let quiet: [TriageChannel]
+}
+
+private extension HeldOrder {
+    @MainActor func threads(in channel: TriageChannel, of store: HiveStore, holding: Bool) -> [TriageThread] {
+        place(store.threads(in: channel.channelId), in: "threads-" + channel.channelId, holding: holding)
+    }
 }
 
 extension HiveStore {

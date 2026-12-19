@@ -55,6 +55,10 @@ struct CardStatus: Equatable {
     let symbol: String
     let label: String
 
+    static let closed = CardStatus(symbol: "checkmark.circle", label: "Closed")
+
+    private init(symbol: String, label: String) { (self.symbol, self.label) = (symbol, label) }
+
     init(_ thread: TriageThread, now: Date = Date()) {
         let due = thread.followUp.flatMap(Dates.parse).map { $0 <= now } ?? false
         switch (thread.status, thread.reportKind) {
@@ -70,20 +74,29 @@ struct CardStatus: Equatable {
 
 /// Keeps every project and thread on home where it is while home is in front, so a reply that
 /// arrives just before a tap cannot put another project or thread under the finger (2026-12-19).
-/// Newcomers join at the end. Leaving home sorts everything again.
+/// Newcomers join at the end and closed ones stay, as last seen. Leaving home sorts everything again.
 final class HeldOrder {
-    private var places: [String: [String]] = [:]
+    /// A tap this soon after the cards moved was aimed at what was there before.
+    static let pause: TimeInterval = 0.5
 
-    /// `live` in the order to show it. `keeping`: ids that hold their place even when no longer in `live`.
-    func place(_ live: [String], in list: String, holding: Bool, keeping: Set<String> = []) -> [String] {
-        guard holding else { places[list] = nil; return live }
-        guard let held = places[list] else { places[list] = live; return live }
-        let open = Set(live)
-        let staying = held.filter { open.contains($0) || keeping.contains($0) }
-        let shown = staying + live.filter { !staying.contains($0) }
-        places[list] = shown
+    private var lists: [String: [Any]] = [:]
+    private var movedAt = Date.distantPast
+
+    /// `live` in the order to show it.
+    func place<Item: Identifiable>(_ live: [Item], in list: String, holding: Bool) -> [Item] {
+        guard holding else { lists[list] = nil; return live }
+        let now = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let held = (lists[list] as? [Item] ?? []).map { now[$0.id] ?? $0 }
+        let placed = Set(held.map(\.id))
+        let shown = held + live.filter { !placed.contains($0.id) }
+        lists[list] = shown
         return shown
     }
 
-    func clear() { places = [:] }
+    func clear() { lists = [:] }
+
+    /// Sorting again, a longer title or a line above moved the cards.
+    func moved(at date: Date = Date()) { movedAt = date }
+
+    func takesTaps(at date: Date = Date()) -> Bool { date.timeIntervalSince(movedAt) >= Self.pause }
 }
