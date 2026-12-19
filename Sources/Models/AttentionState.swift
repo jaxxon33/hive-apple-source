@@ -8,7 +8,7 @@ enum AttentionState: String, CaseIterable {
         case "needs_you":
             if report == "question" || report == "review" || followUpDue { return .fresh }
             if report == "done" { return .done }
-            // No separate "Look soon" state for old untagged threads (Paul, 2026-10-11).
+            // No separate "Look soon" state for old untagged threads.
             return .fresh
         case "in_flight": return .inFlight
         default: return .quiet

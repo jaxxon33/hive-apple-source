@@ -61,7 +61,7 @@ final class WatchBridgeTests: XCTestCase {
 
     func testFullTextPicksTheItemsMessage() throws {
         let events = try JSONDecoder().decode([ThreadEvent].self, from: JSONSerialization.data(withJSONObject: [
-            ["id": "e1", "label": "Paul", "createdAt": "a", "content": "older", "mentionsOwner": false],
+            ["id": "e1", "label": "Owner", "createdAt": "a", "content": "older", "mentionsOwner": false],
             ["id": "e2", "label": "Codex", "createdAt": "b", "content": "  line one\n\nline two  ", "mentionsOwner": false],
             ["id": "e3", "label": "Codex", "createdAt": "c", "content": String(repeating: "b", count: 9000), "mentionsOwner": false],
             ["id": "e4", "label": "Codex", "createdAt": "d", "content": " ", "mentionsOwner": false]]))

@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// An open reply. ThreadView owns it, so turning the phone (which swaps the
-/// bottom bar for the side column) does not close the composer (Paul, 2026-11-07).
+/// bottom bar for the side column) does not close the composer.
 struct ThreadReplyRequest: Identifiable {
     let id = UUID()
     let recipient: ChannelMember?
@@ -40,7 +40,7 @@ struct ThreadReplyControls: View {
                     HStack(spacing: 8) { tiles }
                 }
             } else {
-                // Paul (2026-10-11): on the Mac the row scrolled off the side column; wrap instead.
+                // On macOS a single row scrolled off the side column; wrap instead.
                 LazyVGrid(columns: AgentTile.columns(scale: scale), alignment: .leading, spacing: 8) { tiles }
             }
             if let error { Text(error).hiveFont(.caption).foregroundStyle(.secondary) }

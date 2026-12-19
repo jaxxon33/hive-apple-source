@@ -61,11 +61,11 @@ struct Proposal: Codable {
     let verdict: String
     let reason: String
     let stale: Bool
-    /// An agent's question or review still waits on Paul, so settling is not
+    /// An agent's question or review still waits on the owner, so settling is not
     /// offered (and the server refuses it).
     let blocked: Bool?
 
-    /// A settle suggestion Paul can act on now.
+    /// A settle suggestion the owner can act on now.
     var offersSettle: Bool { verdict == "settle" && !stale && blocked != true }
 }
 
@@ -283,7 +283,7 @@ struct SearchResults: Decodable {
 }
 
 extension SearchHit {
-    /// Paul (2026-11-10): the most recent thread is usually the one he wants, so
+    /// The most recent thread is usually the one wanted, so
     /// app-wide search is one newest-first list with one row per thread (its
     /// newest matching message), not grouped by channel.
     static func newestPerThread(_ hits: [SearchHit]) -> [SearchHit] {

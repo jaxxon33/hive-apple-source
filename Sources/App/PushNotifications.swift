@@ -21,7 +21,7 @@ final class PushCenter: ObservableObject {
     private weak var store: HiveStore?
     private let center = UNUserNotificationCenter.current()
 
-    /// On unless Paul turned it off in Settings.
+    /// On unless turned off in Settings.
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
 
     var isAuthorized: Bool {
@@ -111,7 +111,7 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        // Paul (2026-10-11): triage from the notification, including on Apple Watch.
+        // Triage from the notification, including on Apple Watch.
         let settle = UNNotificationAction(identifier: PushAction.settle, title: "Settle", options: [])
         let snooze = UNNotificationAction(identifier: PushAction.snoozeHour, title: "Snooze 1 hour", options: [])
         center.setNotificationCategories([

@@ -81,7 +81,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) { UndoToast() }
         #endif
         #if HIVE2 && os(iOS)
-        // Paul (2026-11-27): the agent's answer to a voice message, read aloud. An inset, so it
+        // The agent's answer to a voice message, read aloud. An inset, so it
         // never covers the navigation bar or a thread's action bar.
         .safeAreaInset(edge: .bottom, spacing: 0) { AgentReplyBanner() }
         #endif
@@ -110,7 +110,7 @@ struct RootView: View {
     }
 
     #if HIVE2
-    /// Paul (2026-10-11): a Mac window stays on screen while another app is in
+    /// A Mac window stays on screen while another app is in
     /// front (scene phase .inactive), so keep working rings live until it's hidden.
     static func showsActivity(_ phase: ScenePhase) -> Bool {
         isFeedbackForeground(phase)
@@ -147,7 +147,7 @@ struct CountsBar: View {
     }
 
     // Wraps rather than scrolling off the edge; empty counts other than
-    // "need you" are hidden (Paul, 2026-10-09).
+    // "need you" are hidden.
     private var counts: some View {
         WrapLayout(spacing: 12) { items }
             .hiveFont(.callout)
@@ -845,7 +845,7 @@ struct ThreadView: View {
             #endif
     }
 
-    /// Paul (2026-10-11): a coloured header balances the busy action bar
+    /// A coloured header balances the busy action bar
     /// without taking more height than the plain inline title did.
     private var headerBackground: LinearGradient {
         let tone = thread.map { store.tone(for: $0) } ?? .quiet
@@ -1073,7 +1073,7 @@ struct ThreadView: View {
         #else
         let message = MessageRow(event: event, mentionNames: names, isOwner: isOwner, mediaHost: mediaHost, rootId: rootId, bodyText: event.content.trimmingCharacters(in: .whitespacesAndNewlines)).equatable()
             #if HIVE2
-            // No long-press menu: a long press selects and copies text (Paul, 27 Nov).
+            // No long-press menu: a long press selects and copies text.
             message
             if let owner = quickReplyOwner(for: event) {
                 if quickReplyAnswered(event, owner: owner) {
@@ -1197,13 +1197,13 @@ struct FullMessageView: View {
     }
 }
 
-/// Paul (2026-10-15): an agent's replies to one ask in a single card. The
+/// An agent's replies to one ask in a single card. The
 /// newest reply sits on top under the state from its "Status:" line; earlier
 /// replies open on tap.
 private struct ProgressCardView<Row: View>: View {
     let card: ProgressCard
     var ownerPubkey: String? = nil
-    /// This device posts Paul's signed reply (iOS/Mac always; TV only with a TV posting key).
+    /// This device posts the owner's signed reply (iOS/Mac always; TV only with a TV posting key).
     var ondecide: ((ApprovalDecision, String?) -> Void)? = nil
     /// Live state of this thread's approval posting, for the inline error.
     var approving = false
@@ -1293,7 +1293,7 @@ private struct ProgressCardView<Row: View>: View {
                         .accessibilityIdentifier("routine-not-made-\(card.id)")
                 }
                 // The TV has no owner key by default: without a posting identity the card
-                // shows the ask and reads its state, and Paul decides on another device.
+                // shows the ask and reads its state, and the owner decides on another device.
                 if ondecide != nil {
                     if showNote {
                         HStack(spacing: 8) {
@@ -1358,7 +1358,7 @@ struct MessageButtonStyle: ButtonStyle {
 }
 
 /// Equatable so the store's quota and working updates (every few seconds)
-/// don't redraw every post in the thread while Paul scrolls.
+/// don't redraw every post in the thread while the user scrolls.
 private struct MessageRow: View, Equatable {
     let event: ThreadEvent
     let mentionNames: [String]
@@ -1519,7 +1519,7 @@ enum MessageText {
 }
 
 #if !os(tvOS)
-/// "Set time…" snooze: pick any future date and time (Paul, 2026-10-17).
+/// "Set time…" snooze: pick any future date and time.
 struct SnoozeTimeSheet: View {
     @Environment(\.dismiss) private var dismiss
     let onPick: (Date) -> Void
@@ -1643,12 +1643,12 @@ private struct ActionPanel: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.regularMaterial)
         } else {
-            // Paul (2026-11-07): many reply tiles made this column taller than
+            // Many reply tiles made this column taller than
             // the TV screen, which pushed the reader's last message off the
             // bottom. The column scrolls on its own instead.
             ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                // Paul (2026-10-16): keep the thread subject in view here so
+                // Keep the thread subject in view here so
                 // the reader keeps its full height.
                 VStack(alignment: .leading, spacing: 6) {
                     Text(thread.displayTitle).hiveFont(.title2).bold()
@@ -1726,7 +1726,7 @@ private struct ActionPanel: View {
             } else {
                 #if os(macOS)
                 // A menu on the Mac: the confirmation dialog did not snooze
-                // there, and Esc closes a menu (Paul, 2026-10-12).
+                // there, and Esc closes a menu.
                 Menu("Snooze…") {
                     ForEach(SnoozePreset.allCases) { preset in
                         Button(preset.label) {

@@ -14,7 +14,7 @@ final class TelemetryTests: XCTestCase {
             XCTAssertTrue(app.staticTexts[label].exists, "Complete attention legend: " + label)
         }
         #endif
-        XCTAssertFalse(app.buttons["quota-codex"].exists, "Quotas live in Settings, not on Home (Paul, 2026-12-13)")
+        XCTAssertFalse(app.buttons["quota-codex"].exists, "Quotas live in Settings, not on Home")
         let preview = XCTAttachment(screenshot: app.screenshot())
         preview.name = "iPhone Home without quotas"
         preview.lifetime = .keepAlways

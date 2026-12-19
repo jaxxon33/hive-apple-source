@@ -99,14 +99,14 @@ struct ProjectCanvasView: View {
     }
 }
 
-/// Paul (2026-11-17, approval cards plan): the signed Approve/Deny reply for a
+/// The signed Approve/Deny reply for a
 /// review card. Like reactions, posting is idempotent via ChatToolPublisher, so a
 /// retry keeps its event ID until the relay accepts it. tvOS posts only with an
 /// owner-approved TV posting key (TVPostingPermission), same gate as reactions.
 @MainActor final class ThreadApprovalModel: ObservableObject {
     @Published var busy = false
     @Published var error: String?
-    /// The tap posts Paul's signed reply tied to the request event with an extra
+    /// The tap posts the owner's signed reply tied to the request event with an extra
     /// `e` tag, then refreshes so the card reads its own decision back.
     func decide(card: ProgressCard, decision: ApprovalDecision, note: String?, store: HiveStore, channelId: String, rootId: String) async {
         guard !busy else { return }

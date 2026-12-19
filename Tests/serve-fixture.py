@@ -18,7 +18,7 @@ thread = dict(rootId="root", channelId="channel-0", channelName="channel-00", ch
               lastLabel="Codex", lastSnippet="Long post reader fixture", status="needs_you",
               reportKind="question", count=1)
 content = "START OF LONG POST\n\n" + "\n\n".join(
-    f"Paragraph {i}. **Bold text**, @Paul and ordinary words stay together in a continuous post. "
+    f"Paragraph {i}. **Bold text**, @Owner and ordinary words stay together in a continuous post. "
     "The remote should scroll through this text without separate boxes or repeated author labels."
     for i in range(1, 21)) + "\n\nEND OF LONG POST"
 
@@ -345,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
             data = dict(agents=[dict(pubkey="0" * 64, displayName="Fixture Agent", archived=False)])
         elif self.path.startswith("/api/channels/") and self.path.endswith("/members"):
             # Many tiles, like a real project: the TV side column must not
-            # push the reader below the screen (Paul, 2026-11-07).
+            # push the reader below the screen.
             data = dict(members=[dict(pubkey="0" * 64, role="member", label="Fixture Agent")] +
                         [dict(pubkey=f"{i:064x}", role="bot", label=f"Other Agent {i:02}") for i in range(1, 15)])
         elif self.path.startswith("/api/auth/device"):

@@ -1,9 +1,9 @@
 import XCTest
 
-/// Paul (2026-11-10): app-wide search lists the newest thread first, one row per thread.
+/// App-wide search lists the newest thread first, one row per thread.
 final class SearchOrderTests: XCTestCase {
     private func hit(_ id: String, root: String, channel: String, at: String) -> SearchHit {
-        SearchHit(eventId: id, rootId: root, channelId: channel, channelName: channel, label: "Paul", createdAt: at, snippet: id)
+        SearchHit(eventId: id, rootId: root, channelId: channel, channelName: channel, label: "Owner", createdAt: at, snippet: id)
     }
 
     func testNewestThreadFirstAcrossChannelsWithOneRowPerThread() {

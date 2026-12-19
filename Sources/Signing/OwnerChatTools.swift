@@ -238,7 +238,7 @@ struct ProjectMembersView: View {
     }
 }
 
-/// Adds someone who is not in the project yet, from the composer's recipient tiles (Paul, 2026-11-20).
+/// Adds someone who is not in the project yet, from the composer's recipient tiles.
 /// Uses the same signed member change as Project members, then hands back the new roster.
 struct ComposerAddPeopleView: View {
     @EnvironmentObject private var store: HiveStore

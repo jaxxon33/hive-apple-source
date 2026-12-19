@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-/// Takes one photo with the camera for the composer (Paul, 2026-10-27: attach a new photo,
+/// Takes one photo with the camera for the composer (attach a new photo,
 /// not only one already in the library). Hands back JPEG data; nothing is saved to Photos.
 struct CameraCapture: UIViewControllerRepresentable {
     @Binding var isPresented: Bool

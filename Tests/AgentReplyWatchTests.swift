@@ -8,7 +8,7 @@ final class AgentReplyWatchTests: XCTestCase {
     private func event(_ id: String, _ pubkey: String?, at seconds: Int, _ content: String,
                        replyTo: String? = nil, mentionsOwner: Bool = false) -> ThreadEvent {
         let date = sentAt.addingTimeInterval(TimeInterval(seconds))
-        return ThreadEvent(id: id, pubkey: pubkey, replyTo: replyTo, label: pubkey ?? "Paul",
+        return ThreadEvent(id: id, pubkey: pubkey, replyTo: replyTo, label: pubkey ?? "Owner",
                            createdAt: ISO8601DateFormatter().string(from: date), content: content,
                            mentionsOwner: mentionsOwner, images: nil)
     }
@@ -75,7 +75,7 @@ final class AgentReplyWatchTests: XCTestCase {
             return XCTFail("expected an answer")
         }
         XCTAssertFalse(autoPlay)
-        let mention = [event("sent", nil, at: 0, "@Sol hi"), event("a", "sol", at: 5, "@Paul ok.\nStatus: done", mentionsOwner: true)]
+        let mention = [event("sent", nil, at: 0, "@Sol hi"), event("a", "sol", at: 5, "@Owner ok.\nStatus: done", mentionsOwner: true)]
         guard case .answer(_, let mentioned) = watch(root: "root").decide(events: mention, working: [], handled: [], now: at(6)) else {
             return XCTFail("expected an answer")
         }

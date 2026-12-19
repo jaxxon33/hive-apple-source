@@ -32,7 +32,7 @@ struct SearchSheet: View {
                 .onChange(of: query) { _, _ in schedule() }
                 .accessibilityIdentifier("hive-search-field")
                 .focused($fieldFocused)
-                // Ready to type as soon as Search opens (Paul, 2026-10-17).
+                // Ready to type as soon as Search opens.
                 .task { fieldFocused = true }
             if let error {
                 Text(error).foregroundStyle(.red)

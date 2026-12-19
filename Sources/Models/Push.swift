@@ -70,7 +70,7 @@ enum PushAction {
     static let snoozeHour = "HIVE_SNOOZE_1H"
 
     /// What the buttons act on: the thread, and the message the alert was
-    /// about, so Settle never covers a newer reply Paul hasn't seen.
+    /// about, so Settle never covers a newer reply the owner hasn't seen.
     struct Target: Equatable {
         let rootId: String
         let lastId: String

@@ -1,6 +1,6 @@
 import XCTest
 
-/// Paul (2026-10-17): Search opens ready to type, and snooze offers "Set time…".
+/// Search opens ready to type, and snooze offers "Set time…".
 final class SearchSnoozeUITests: XCTestCase {
     /// Snooze needs a paired device, which only the settle fixture (18764) reports.
     private func launch(baseURL: String? = nil) -> XCUIApplication {
@@ -22,7 +22,7 @@ final class SearchSnoozeUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "ab")
     }
 
-    /// Paul (2026-11-10): newest thread first, one row per thread, not grouped by channel.
+    /// Newest thread first, one row per thread, not grouped by channel.
     func testSearchListsNewestThreadFirstOncePerThread() throws {
         let app = launch()
         let search = app.buttons["hive-search"]

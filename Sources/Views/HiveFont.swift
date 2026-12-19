@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Mac text size (Paul, 2026-10-11: text looked small on the big m5 monitor).
+/// Mac text size scaling for large displays.
 /// macOS has no Dynamic Type, so the Mac app scales its own fonts; View >
 /// Bigger Text / Smaller Text change it. Other platforms keep Dynamic Type.
 enum HiveTextScale {

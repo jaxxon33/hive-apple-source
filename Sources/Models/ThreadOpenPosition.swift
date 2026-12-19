@@ -1,8 +1,8 @@
 import Foundation
 
-/// Paul (2026-10-17): a thread opens at the first message he hasn't read, so a
+/// A thread opens at the first unread message, so a
 /// long thread no longer starts at the top. Read means reached on this device
-/// (saved per thread) or before one of his own messages.
+/// (saved per thread) or before one of the owner's own messages.
 enum ThreadOpenPosition {
     /// The message to scroll to the top of the viewport. With nothing known to be
     /// read, that is the newest; at the end of a thread the scroll stops at the bottom.

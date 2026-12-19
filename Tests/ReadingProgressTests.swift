@@ -34,14 +34,14 @@ final class ReadingProgressTests: XCTestCase {
     }
 
     func testOpensAtFirstUnreadMessage() {
-        let ids = ["root", "a", "paul", "b", "c"]
+        let ids = ["root", "a", "owner", "b", "c"]
         XCTAssertNil(ThreadOpenPosition.target(eventIDs: [], lastRead: nil, ownIDs: []))
         // Nothing known to be read: the newest, not the root.
         XCTAssertEqual(ThreadOpenPosition.target(eventIDs: ids, lastRead: nil, ownIDs: []), "c")
-        XCTAssertEqual(ThreadOpenPosition.target(eventIDs: ids, lastRead: "a", ownIDs: []), "paul")
-        // Paul's own message means he read everything before it.
-        XCTAssertEqual(ThreadOpenPosition.target(eventIDs: ids, lastRead: "a", ownIDs: ["paul"]), "b")
-        XCTAssertEqual(ThreadOpenPosition.target(eventIDs: ids, lastRead: "b", ownIDs: ["paul"]), "c")
+        XCTAssertEqual(ThreadOpenPosition.target(eventIDs: ids, lastRead: "a", ownIDs: []), "owner")
+        // The owner's own message means everything before it was read.
+        XCTAssertEqual(ThreadOpenPosition.target(eventIDs: ids, lastRead: "a", ownIDs: ["owner"]), "b")
+        XCTAssertEqual(ThreadOpenPosition.target(eventIDs: ids, lastRead: "b", ownIDs: ["owner"]), "c")
         XCTAssertEqual(ThreadOpenPosition.target(eventIDs: ids, lastRead: "c", ownIDs: []), "c")
         // A saved message outside this page is ignored.
         XCTAssertEqual(ThreadOpenPosition.target(eventIDs: ids, lastRead: "gone", ownIDs: []), "c")

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Compact home indicators. Quotas live on agent tiles and in Settings, not
-/// on Home (Paul, 2026-12-13).
+/// on Home.
 struct TelemetryView: View {
     @EnvironmentObject private var store: HiveStore
 

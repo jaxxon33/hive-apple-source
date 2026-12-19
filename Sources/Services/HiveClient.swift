@@ -343,7 +343,7 @@ struct HiveClient {
         _ = try await send(request("/api/triage", method: "POST", body: ["action": "snooze", "rootIds": [thread.rootId], "preset": preset.rawValue]), as: Ignored.self)
     }
 
-    /// Snooze until a time Paul picked ("Set time…").
+    /// Snooze until a user-picked time ("Set time…").
     func snooze(_ thread: TriageThread, until: Date) async throws {
         let iso = ISO8601DateFormatter().string(from: until)
         _ = try await send(request("/api/triage", method: "POST", body: ["action": "snooze", "rootIds": [thread.rootId], "until": iso]), as: Ignored.self)
