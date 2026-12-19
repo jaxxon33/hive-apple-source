@@ -67,3 +67,23 @@ struct CardStatus: Equatable {
         }
     }
 }
+
+/// Keeps every project and thread on home where it is while home is in front, so a reply that
+/// arrives just before a tap cannot put another project or thread under the finger (2026-12-19).
+/// Newcomers join at the end. Leaving home sorts everything again.
+final class HeldOrder {
+    private var places: [String: [String]] = [:]
+
+    /// `live` in the order to show it. `keeping`: ids that hold their place even when no longer in `live`.
+    func place(_ live: [String], in list: String, holding: Bool, keeping: Set<String> = []) -> [String] {
+        guard holding else { places[list] = nil; return live }
+        guard let held = places[list] else { places[list] = live; return live }
+        let open = Set(live)
+        let staying = held.filter { open.contains($0) || keeping.contains($0) }
+        let shown = staying + live.filter { !staying.contains($0) }
+        places[list] = shown
+        return shown
+    }
+
+    func clear() { places = [:] }
+}

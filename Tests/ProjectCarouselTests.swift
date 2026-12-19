@@ -32,6 +32,24 @@ final class ProjectCarouselTests: XCTestCase {
         XCTAssertNil(lead(["a"], [], "a"))
     }
 
+    func testNothingMovesWhileHomeIsInFront() {
+        let order = HeldOrder()
+        func place(_ live: [String], holding: Bool = true, keeping: Set<String> = []) -> [String] {
+            order.place(live, in: "projects", holding: holding, keeping: keeping)
+        }
+        XCTAssertEqual(place(["a", "b", "c"], holding: false), ["a", "b", "c"])
+        XCTAssertEqual(place(["b", "a", "c"], holding: false), ["b", "a", "c"], "Not in front: newest first")
+        XCTAssertEqual(place(["b", "a", "c"]), ["b", "a", "c"])
+        XCTAssertEqual(place(["c", "b", "a"]), ["b", "a", "c"], "A new reply moves nothing")
+        XCTAssertEqual(place(["d", "c", "b", "a"]), ["b", "a", "c", "d"], "A newcomer joins at the end")
+        XCTAssertEqual(place(["e", "d", "c", "b", "a"]), ["b", "a", "c", "d", "e"], "and so does the next")
+        XCTAssertEqual(place(["e", "d", "c", "b"], keeping: ["a"]), ["b", "a", "c", "d", "e"], "A closed project keeps its place")
+        XCTAssertEqual(place(["e", "d", "c", "b"]), ["b", "c", "d", "e"], "A settled thread leaves")
+        XCTAssertEqual(order.place(["x"], in: "threads-a", holding: true), ["x"], "Each list has its own order")
+        order.clear()
+        XCTAssertEqual(place(["e", "d", "c", "b"]), ["e", "d", "c", "b"], "Back on home, newest first again")
+    }
+
     func testTheSelectedProjectStaysOnScreen() {
         XCTAssertEqual(ProjectCarousel.firstShowing(selected: 3, first: 0, visible: 4), 0)
         XCTAssertEqual(ProjectCarousel.firstShowing(selected: 4, first: 0, visible: 4), 1)

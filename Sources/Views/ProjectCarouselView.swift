@@ -18,6 +18,11 @@ struct ProjectCarouselView: View {
     var covered = false
     /// The card the arrow keys are on.
     @State private var cursor: String?
+    /// Where everything is while home is in front.
+    @State private var order = HeldOrder()
+    /// Home has been in front long enough for the first reload to arrive.
+    @State private var steady = false
+    @Environment(\.scenePhase) private var scenePhase
     #if !os(tvOS)
     /// That card is within its column's visible part.
     @State private var cursorSeen = false
@@ -32,8 +37,34 @@ struct ProjectCarouselView: View {
         }
     }
 
+    /// The app is in use with nothing over it. A Mac window behind another app sorts itself live.
+    private var inUse: Bool {
+        #if os(tvOS)
+        // A TV on the wall shows the newest first, and the remote's focus moves with its card.
+        return false
+        #else
+        return scenePhase == .active && !covered && store.payload != nil && store.cachedInboxAt == nil
+        #endif
+    }
+
+    private var holding: Bool { inUse && steady && path.isEmpty }
+
+    private var home: HomeProjects {
+        let live = store.homeProjects
+        let all = Dictionary(store.channels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // A project whose last thread closes keeps its place too, or the ones after it would slide over.
+        let ids = order.place(live.open.map(\.id), in: "projects", holding: holding, keeping: Set(all.keys))
+        return HomeProjects(open: ids.compactMap { all[$0] }, closed: live.closed, quiet: live.quiet)
+    }
+
+    private func threads(in channel: TriageChannel) -> [TriageThread] {
+        let live = store.threads(in: channel.channelId)
+        let byRoot = Dictionary(live.map { ($0.rootId, $0) }, uniquingKeysWith: { first, _ in first })
+        return order.place(live.map(\.rootId), in: "threads-" + channel.channelId, holding: holding).compactMap { byRoot[$0] }
+    }
+
     private func content(width: CGFloat) -> some View {
-        let home = store.homeProjects
+        let home = self.home
         let ids = home.open.map(\.id)
         let gap = CardLayout.columnGap
         let fit = ProjectCarousel.columnsThatFit(width: width, minimum: CardLayout.columnWidth(textScale: textScale, typeSize: typeSize), gap: gap)
@@ -58,6 +89,14 @@ struct ProjectCarouselView: View {
             } else {
                 lane(home.open, columnWidth: columnWidth, single: single, tabbed: tabbed)
             }
+        }
+        .onChange(of: path.isEmpty) { _, _ in order.clear() }
+        .task(id: inUse) {
+            steady = false
+            guard inUse else { return }
+            // Back from another app or a sheet: let the reload put the newest first before holding.
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { steady = true }
         }
         .onChange(of: ids, initial: true) { old, new in
             lead = ProjectCarousel.lead(before: old, after: new, lead: lead, followStart: !single)
@@ -106,7 +145,7 @@ struct ProjectCarouselView: View {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: CardLayout.columnGap) {
                     ForEach(projects) { channel in
-                        ProjectColumn(channel: channel, single: single, tabbed: tabbed, cursor: cursor, path: $path)
+                        ProjectColumn(channel: channel, threads: threads(in: channel), single: single, tabbed: tabbed, cursor: cursor, path: $path)
                             .frame(width: columnWidth)
                             .id(channel.id)
                     }
@@ -284,7 +323,7 @@ struct ProjectCarouselView: View {
     #if !os(tvOS)
     private func cursorColumn(_ projects: [TriageChannel]) -> Int? {
         guard let cursor else { return nil }
-        return projects.firstIndex { store.threads(in: $0.channelId).contains { $0.rootId == cursor } }
+        return projects.firstIndex { threads(in: $0).contains { $0.rootId == cursor } }
     }
 
     private func cursorShows(_ projects: [TriageChannel], first: Int, columns: Int) -> Bool {
@@ -303,7 +342,7 @@ struct ProjectCarouselView: View {
     /// ←/→ browse projects, ↑/↓ pick a thread, Return opens it.
     private func key(_ key: KeyEquivalent, projects: [TriageChannel], first: Int, columns: Int) -> KeyPress.Result {
         guard !projects.isEmpty else { return .ignored }
-        let threads = projects.map { store.threads(in: $0.channelId) }
+        let threads = projects.map { threads(in: $0) }
         var place: (column: Int, row: Int)?
         for (column, list) in threads.enumerated() where (first..<first + columns).contains(column) {
             if let row = list.firstIndex(where: { $0.rootId == cursor }) { place = (column, row) }
@@ -345,6 +384,7 @@ struct ProjectCarouselView: View {
 private struct ProjectColumn: View {
     @EnvironmentObject private var store: HiveStore
     let channel: TriageChannel
+    let threads: [TriageThread]
     let single: Bool
     /// The project's name is on its tab, so the heading only links to its tools.
     let tabbed: Bool
@@ -356,7 +396,6 @@ private struct ProjectColumn: View {
     #endif
 
     var body: some View {
-        let threads = store.threads(in: channel.channelId)
         VStack(alignment: .leading, spacing: 0) {
             header(threads.count)
             ScrollViewReader { scroller in
@@ -366,7 +405,7 @@ private struct ProjectColumn: View {
                             ThreadCard(thread: thread, selected: thread.rootId == cursor) { path.append(.thread(thread)) }
                         }
                         if threads.isEmpty {
-                            Text("An agent is working. Nothing open yet.").hiveFont(.caption).foregroundStyle(.secondary)
+                            Text(store.isWorking(channelId: channel.channelId) ? "An agent is working. Nothing open yet." : "Nothing open now.").hiveFont(.caption).foregroundStyle(.secondary)
                         }
                     }
                     #if !os(tvOS)
