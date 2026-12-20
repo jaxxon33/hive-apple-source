@@ -94,3 +94,67 @@ final class SearchSnoozeUITests: XCTestCase {
         wait(for: [gone], timeout: 10)
     }
 }
+
+extension SearchSnoozeUITests {
+    @MainActor func testSettleCannotReplaceLaterTap() async throws {
+        try await checkDelayedAdvance(undoSnooze: false)
+    }
+
+    @MainActor func testUndoSnoozeCancelsAdvanceWhileStillReading() async throws {
+        try await checkDelayedAdvance(undoSnooze: true)
+    }
+
+    @MainActor private func checkDelayedAdvance(undoSnooze: Bool) async throws {
+        continueAfterFailure = false
+        let base = "http://127.0.0.1:18764"
+        func fixture(_ name: String) async throws -> String {
+            let (data, response) = try await URLSession.shared.data(from: URL(string: base + "/test/" + name)!)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+            return String(decoding: data, as: UTF8.self)
+        }
+        addTeardownBlock {
+            for name in ["advance-release", "reset"] {
+                _ = try await URLSession.shared.data(from: URL(string: base + "/test/" + name)!)
+            }
+        }
+        _ = try await fixture("reset?advance=1")
+        let app = launch(baseURL: base)
+        let settle = app.buttons["settle-thread"].firstMatch
+        func openCard(_ id: String) {
+            let card = app.buttons["thread-" + id].firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 15))
+            card.tap(until: { settle.exists })
+            XCTAssertTrue(settle.waitForExistence(timeout: 5))
+        }
+        openCard("root")
+        if undoSnooze {
+            app.buttons["Snooze…"].firstMatch.tap()
+            let hour = app.buttons["1 hour"].firstMatch
+            XCTAssertTrue(hour.waitForExistence(timeout: 5))
+            hour.tap()
+        } else {
+            for _ in 0..<20 where !settle.isEnabled { try await Task.sleep(nanoseconds: 200_000_000) }
+            XCTAssertTrue(settle.isEnabled)
+            settle.tap()
+        }
+        let undo = app.buttons["undo-triage"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 4))
+        let waiting = try await fixture("advance-waiting")
+        XCTAssertTrue(waiting.contains("true"))
+        if undoSnooze {
+            undo.tap()
+            XCTAssertTrue(undo.waitForNonExistence(timeout: 3))
+            let writes = try await fixture("writes")
+            XCTAssertTrue(writes.contains("undo"))
+        } else {
+            app.navigationBars.buttons.firstMatch.tap()
+            openCard("root-c")
+        }
+        let expected = undoSnooze ? "Long post reader fixture" : "My new choice"
+        let title = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier IN %@ AND label CONTAINS %@", ["thread-header", "thread-subject"], expected)).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        _ = try await fixture("advance-release")
+        XCTAssertFalse(title.waitForNonExistence(timeout: 2), "A late automatic Next replaced the reader")
+    }
+}

@@ -24,7 +24,7 @@ struct SuggestedSettlementButton: View {
                         let receipt = try await client.call("/api/triage", method: "POST", payload: body, as: SettlementReceipt.self)
                         try receipt.verify(rootId: thread.rootId)
                         FeedbackEngine.shared.play(.settled)
-                        store.offerUndo("Settled", rootId: thread.rootId)
+                        store.offerUndo("Settled", offer: .init(rootId: thread.rootId))
                         await store.refresh()
                     } catch {
                         self.error = error.localizedDescription

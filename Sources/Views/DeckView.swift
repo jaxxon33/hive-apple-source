@@ -308,17 +308,19 @@ struct DeckView: View {
     private func snooze(_ thread: TriageThread, preset: SnoozePreset) async {
         guard !busy else { return }
         busy = true
-        let ok = await store.perform("Snoozed", undoRoot: thread.rootId) { try await $0.snooze(thread, preset: preset) }
+        let offer = HiveStore.UndoOffer(rootId: thread.rootId)
+        let ok = await store.perform("Snoozed", undo: offer) { try await $0.snooze(thread, preset: preset) }
         busy = false
-        finished(thread, ok)
+        if !offer.undoRequested { finished(thread, ok) }
     }
 
     private func snooze(_ thread: TriageThread, until date: Date) async {
         guard !busy else { return }
         busy = true
-        let ok = await store.perform("Snoozed", undoRoot: thread.rootId) { try await $0.snooze(thread, until: date) }
+        let offer = HiveStore.UndoOffer(rootId: thread.rootId)
+        let ok = await store.perform("Snoozed", undo: offer) { try await $0.snooze(thread, until: date) }
         busy = false
-        finished(thread, ok)
+        if !offer.undoRequested { finished(thread, ok) }
     }
 
     private func finished(_ thread: TriageThread, _ ok: Bool) {

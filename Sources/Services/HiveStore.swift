@@ -449,23 +449,26 @@ final class HiveStore: ObservableObject {
         #endif
     }
 
-    /// Run a triage action, then reload. Errors show as a notice. With
-    /// `undoRoot`, an Undo toast follows a success.
+    /// Run a triage action, then reload. An offer belongs to one successful write.
+    /// Dismissing it on timeout is different from actively undoing it.
     @discardableResult
-    func perform(_ label: String, undoRoot: String? = nil, _ work: @escaping (HiveClient) async throws -> Void) async -> Bool {
+    func perform(_ label: String, undo: UndoOffer? = nil, _ work: @escaping (HiveClient) async throws -> Void) async -> Bool {
         guard cachedInboxAt == nil else {
             notice = "Connect to the server to make changes."
             FeedbackEngine.shared.play(.failed)
             return false
         }
+        let connection = connectionID
         do {
             try await work(client)
+            guard connectionID == connection else { return false }
             notice = label
             FeedbackEngine.shared.play(.settled)
-            if let undoRoot { offerUndo(label, rootId: undoRoot) }
+            if let undo { offerUndo(label, offer: undo) }
             await refresh()
-            return true
+            return connectionID == connection
         } catch {
+            guard connectionID == connection else { return false }
             notice = error.localizedDescription
             FeedbackEngine.shared.play(.failed)
             return false
@@ -474,26 +477,30 @@ final class HiveStore: ObservableObject {
 
     /// The latest settle or snooze, undoable while its toast shows (T3 Code's
     /// pattern, agreed 2026-10-30). The server allows a minute of slack.
-    struct UndoOffer: Identifiable, Equatable {
+    final class UndoOffer: Identifiable {
         let id = UUID()
-        let label: String
         let rootId: String
+        fileprivate(set) var label = ""
+        fileprivate(set) var undoRequested = false
+
+        init(rootId: String) { self.rootId = rootId }
     }
 
     static let undoSeconds: UInt64 = 5
     @Published private(set) var undoOffer: UndoOffer?
 
-    func offerUndo(_ label: String, rootId: String) {
-        let offer = UndoOffer(label: label, rootId: rootId)
+    func offerUndo(_ label: String, offer: UndoOffer) {
+        offer.label = label
         undoOffer = offer
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: Self.undoSeconds * 1_000_000_000)
-            if self?.undoOffer == offer { self?.undoOffer = nil }
+            if self?.undoOffer === offer { self?.undoOffer = nil }
         }
     }
 
-    func undo() async {
-        guard let offer = undoOffer else { return }
+    func undo(_ offer: UndoOffer) async {
+        guard undoOffer === offer else { return }
+        offer.undoRequested = true
         undoOffer = nil
         do {
             let undone = try await client.undo(rootId: offer.rootId)
