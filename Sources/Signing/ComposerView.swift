@@ -60,6 +60,12 @@ struct ComposerView: View {
     var isDM = false
     /// Open listening, for Reply on the voice banner.
     var startDictation = false
+    var visibleRoot: (() -> String?)?
+
+    private func checkDestination(_ step: ThreadTrace.Step) -> Bool {
+        guard let rootId else { return true } // New thread
+        return ThreadTrace.shared.allows(rootId, screen: visibleRoot?(), step: step)
+    }
     @State private var attachments: [MessageAttachment] = []
     #if !os(tvOS)
     @State private var staged: [StagedAttachment] = []
@@ -334,6 +340,9 @@ struct ComposerView: View {
             .hiveSheetFrame()
             .defaultFocus($messageFocused, true)
             .navigationTitle(rootId == nil ? "New Thread" : "Reply")
+            .onAppear {
+                if let rootId { ThreadTrace.shared.record(.reply, rootId, screen: visibleRoot?()) }
+            }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -695,6 +704,11 @@ struct ComposerView: View {
 
     private func send() {
         guard canSend, let config, let postingPubkey else { return }
+        guard checkDestination(.send) else {
+            saveDraft()
+            error = "The thread changed. Reopen your draft in the original thread."
+            return
+        }
         busy = true; error = nil
         let client = store.client
         let previous = pending, selectedRecipients = recipients.sorted()
@@ -750,6 +764,8 @@ struct ComposerView: View {
                     let publisher = RelayPublisher(config: config)
                     if let previous {
                         guard previous.pubkey == postingPubkey else { throw SigningError.wrongIdentity }
+                        guard previous.tags.filter({ $0.first == "h" || $0.first == "e" }) ==
+                                tags.filter({ $0.first == "h" || $0.first == "e" }) else { throw SigningError.invalidEvent }
                         let recovered = try await PendingSendRecovery.resolve(previous, lookup: { stored in
                             let request = try await signer.queryRequest(event: stored, endpoint: config.nip98EventsUrl)
                             return try await publisher.contains(stored, request: request)
@@ -763,6 +779,7 @@ struct ComposerView: View {
                             #if os(iOS) && HIVE2
                             PendingSendNudgeCenter.shared.complete(nudgeToken)
                             #endif
+                            if let root { ThreadTrace.shared.record(.recovered, root) }
                             finish(eventId: previous.id)
                             return
                         }
@@ -773,7 +790,11 @@ struct ComposerView: View {
                     pending = event; saveDraft()
                     let request = try await signer.request(event: event, endpoint: config.nip98EventsUrl)
                     await signer.release()
+                    guard checkDestination(.submit) else {
+                        throw PublishFailure.refused("The thread changed. Reopen your draft in the original thread.")
+                    }
                     try await publisher.submit(request, event: event)
+                    if let root { ThreadTrace.shared.record(.sent, root) }
                 } catch {
                     await signer.release()
                     throw error
@@ -789,6 +810,7 @@ struct ComposerView: View {
                 #if os(iOS) && HIVE2
                 PendingSendNudgeCenter.shared.fail(nudgeToken)
                 #endif
+                if let root { ThreadTrace.shared.record(.failed, root) }
                 self.error = error.localizedDescription
                 FeedbackEngine.shared.play(.failed)
                 saveDraft()

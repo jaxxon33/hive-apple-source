@@ -108,10 +108,14 @@ struct ProjectCanvasView: View {
     @Published var error: String?
     /// The tap posts the owner's signed reply tied to the request event with an extra
     /// `e` tag, then refreshes so the card reads its own decision back.
-    func decide(card: ProgressCard, decision: ApprovalDecision, note: String?, store: HiveStore, channelId: String, rootId: String) async {
+    func decide(card: ProgressCard, decision: ApprovalDecision, note: String?, store: HiveStore, channelId: String, rootId: String, visibleRoot: @escaping () -> String?) async {
         guard !busy else { return }
         guard let agent = card.latest.pubkey, NostrIdentity.validPubkey(agent), NostrIdentity.validPubkey(card.latest.id) else { return }
         guard let approval = card.approval else { return }
+        guard ThreadTrace.shared.allows(rootId, screen: visibleRoot(), step: .send) else {
+            error = "The thread changed. Reopen the original thread."
+            return
+        }
         let asked = approval.action
         busy = true; error = nil
         FeedbackEngine.shared.play(.choiceTap)
@@ -150,7 +154,11 @@ struct ProjectCanvasView: View {
             do {
                 try await ChatToolPublisher.publish(baseURL: client.baseURL, config: config, signer: signer,
                     identity: pubkey, action: "approval.\(card.latest.id).\(decision.rawValue)", kind: 9,
-                    tags: tags, content: content, onSigned: {
+                    tags: tags, content: content, beforeSubmit: {
+                        guard ThreadTrace.shared.allows(rootId, screen: visibleRoot(), step: .submit) else {
+                            throw PublishFailure.refused("The thread changed. Reopen the original thread.")
+                        }
+                    }, onSigned: {
                         FeedbackEngine.shared.noteBiometricAuthFinished()
                         #if os(iOS) && HIVE2
                         PendingSendNudgeCenter.shared.markSubmitting(nudgeToken)
@@ -161,6 +169,7 @@ struct ProjectCanvasView: View {
             #if os(iOS) && HIVE2
             PendingSendNudgeCenter.shared.complete(nudgeToken)
             #endif
+            ThreadTrace.shared.record(.sent, rootId)
             FeedbackEngine.shared.noteLocalSend(eventId: nil, rootId: rootId)
             FeedbackEngine.shared.play(.sent)
             await store.refresh()
@@ -207,12 +216,13 @@ struct ProjectCanvasView: View {
             action: Self.action(for: event), tags: tags)
     }
 
-    func schedule(_ selection: Selection, store: HiveStore) {
+    func schedule(_ selection: Selection, store: HiveStore, visibleRoot: @escaping () -> String?) {
         guard pending == nil, !sending, !delivered.contains(selection.event.id) else { return }
         FeedbackEngine.shared.play(.choiceTap)
         #if os(iOS) && HIVE2
         pendingNudgeId = PendingSendNudgeCenter.shared.begin(kind: .quickChoice, rootId: selection.rootId)
         #endif
+        ThreadTrace.shared.record(.reply, selection.rootId, screen: visibleRoot())
         pending = selection
         timer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(2)) }
@@ -220,7 +230,7 @@ struct ProjectCanvasView: View {
             guard let self, !Task.isCancelled else { return }
             self.pending = nil
             self.timer = nil
-            await self.send(selection, store: store)
+            await self.send(selection, store: store, visibleRoot: visibleRoot)
         }
     }
 
@@ -244,7 +254,7 @@ struct ProjectCanvasView: View {
         }
     }
 
-    private func send(_ selection: Selection, store: HiveStore) async {
+    private func send(_ selection: Selection, store: HiveStore, visibleRoot: @escaping () -> String?) async {
         #if os(iOS) && HIVE2
         let nudgeToken = pendingNudgeId ?? PendingSendNudgeCenter.shared.begin(kind: .quickChoice, rootId: selection.rootId)
         pendingNudgeId = nil
@@ -264,6 +274,9 @@ struct ProjectCanvasView: View {
         do {
             let client = store.client
             let config = try await client.chatConfig()
+            guard ThreadTrace.shared.allows(selection.rootId, screen: visibleRoot(), step: .send) else {
+                throw PublishFailure.refused("The thread changed. Reopen the original thread.")
+            }
             let latest = try await client.thread(selection.rootId, focus: event.id)
             guard config.ownerPubkey == selection.owner, latest.ownerPubkey == selection.owner,
                   let current = latest.events.first(where: {
@@ -282,12 +295,17 @@ struct ProjectCanvasView: View {
                 do {
                     try await ChatToolPublisher.publish(baseURL: client.baseURL, config: config, signer: signer,
                         identity: selection.owner, action: action, kind: 9, tags: tags,
-                        content: previous ?? selection.text, oneAnswer: true, onSigned: {
+                        content: previous ?? selection.text, oneAnswer: true, beforeSubmit: {
+                            guard ThreadTrace.shared.allows(selection.rootId, screen: visibleRoot(), step: .submit) else {
+                                throw PublishFailure.refused("The thread changed. Reopen the original thread.")
+                            }
+                        }, onSigned: {
                             FeedbackEngine.shared.noteBiometricAuthFinished()
                             #if os(iOS) && HIVE2
                             PendingSendNudgeCenter.shared.markSubmitting(nudgeToken)
                             #endif
                         })
+                    ThreadTrace.shared.record(.sent, selection.rootId)
                     await signer.release()
                 } catch { await signer.release(); throw error }
             }

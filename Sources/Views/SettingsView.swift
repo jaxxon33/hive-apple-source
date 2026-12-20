@@ -156,6 +156,7 @@ struct SettingsView: View {
                 #if HIVE2 && (os(iOS) || os(macOS))
                 Button("Restart an agent…") { showAgentRestart = true }
                     .hiveComposerPresentation(isPresented: $showAgentRestart) { AgentRestartView() }
+                ThreadHistoryView()
                 AppearanceSettingsView()
                 FeedbackSettingsView()
                 #if os(iOS)
@@ -230,5 +231,31 @@ extension Image {
 typealias PlatformImage = UIImage
 extension Image {
     init(platformImage: UIImage) { self.init(uiImage: platformImage) }
+}
+#endif
+
+#if HIVE2 && (os(iOS) || os(macOS))
+private struct ThreadHistoryView: View {
+    @State private var report = ""
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup("Thread history", isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Last 100 steps on this device, newest first. Matching codes mean the same thread. No message text.")
+                Text(report.isEmpty ? "No history." : report)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Clear thread history") {
+                    ThreadTrace.shared.clear()
+                    report = ""
+                }
+            }
+        }
+        .onChange(of: expanded) { _, open in
+            report = open ? ThreadTrace.shared.report : ""
+        }
+    }
 }
 #endif

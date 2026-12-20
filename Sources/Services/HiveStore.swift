@@ -167,6 +167,7 @@ final class HiveStore: ObservableObject {
     }
 
     private func clearSavedInbox() {
+        ThreadTrace.shared.clear()
         InboxSnapshot.appCache?.remove()
         payload = nil
         cachedInboxAt = nil

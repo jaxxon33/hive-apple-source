@@ -1,5 +1,20 @@
 import Foundation
 
+/// Sequence push and deep-link opens in a single window. Returning to the same
+/// screen must not revive an earlier request that was waiting for a refresh.
+struct PendingThreadOpen {
+    private var current: UUID?
+
+    mutating func begin() -> UUID {
+        let token = UUID()
+        current = token
+        return token
+    }
+
+    mutating func invalidate() { current = nil }
+    func accepts(_ token: UUID) -> Bool { current == token }
+}
+
 /// Hive 2 push notifications: the pieces that need no UIKit, so they can be
 /// unit tested. See docs/PUSH.md for the hive-api contract.
 enum PushToken {
