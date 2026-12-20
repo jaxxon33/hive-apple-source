@@ -61,6 +61,8 @@ if recent_fixture:
     recent_order = [dict(c) for c in channels]
 recent_moved = 0
 recent_empty = None
+recent_closed = None
+recent_plain = None
 
 image_fixture = bool(os.getenv("HIVE_FIXTURE_IMAGES"))
 # Colon-separated PNG paths, so the viewer can be checked with any image shapes.
@@ -210,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"{}")
 
     def do_GET(self):
-        global settled, working, archived_woken, snoozed, deck_extra, fail_next_snooze, delay_unanchored, channels, recent_moved, recent_empty
+        global settled, working, archived_woken, snoozed, deck_extra, fail_next_snooze, delay_unanchored, channels, recent_moved, recent_empty, recent_closed, recent_plain
         if tools_fixture and self.path == "/api/setup/status":
             data = dict(mode="normal", claimed=True, ownerSource="config", installPubkey=None,
                         owner="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
@@ -239,9 +241,12 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/test/activity") and recent_fixture:
             # New activity in ?channel=; without one, back to the start. ?empty= has an agent working and no threads.
+            # ?closed= settles a thread; ?plain= is one nobody has replied to yet.
             query = parse_qs(urlparse(self.path).query)
             moved = (query.get("channel") or [None])[0]
             recent_empty = (query.get("empty") or [None])[0]
+            recent_closed = (query.get("closed") or [None])[0]
+            recent_plain = (query.get("plain") or [None])[0]
             channels = [dict(c, lastAt=ago(0)) if c["channelId"] == moved else c for c in recent_order]
             recent_moved += 1
             data = {}
@@ -412,7 +417,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 data = dict(revision=1, generatedAt=now, needsYou=1,
                             counts=dict(decisions=1, done=0, unclassified=0, waiting=0, seedsDue=0),
-                            threads=(cell_threads if cell_text_fixture else ([t for t in recent_threads if t["channelId"] != recent_empty] if recent_fixture else [thread])), channels=channels)
+                            threads=(cell_threads if cell_text_fixture else ([dict(t, lastLabel="You", lastSnippet=t["rootSnippet"]) if t["rootId"] == recent_plain else t
+                                      for t in recent_threads if t["channelId"] != recent_empty and t["rootId"] != recent_closed] if recent_fixture else [thread])), channels=channels)
             if tools_fixture:
                 data["threads"] += [quick_thread, multi_thread]
         elif self.path == "/api/agent-tiles" and not os.getenv("HIVE_FIXTURE_NO_TELEMETRY"):

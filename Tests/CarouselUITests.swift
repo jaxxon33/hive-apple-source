@@ -48,10 +48,54 @@ final class CarouselUITests: XCTestCase {
         XCTAssertEqual(card.frame.minY, place, accuracy: 12, "Back from another project")
         _ = try await URLSession.shared.data(from: URL(string: base + "/test/activity?channel=echo")!)
         let echo = app.buttons["tab-echo"]
-        XCTAssertTrue(wait { echo.exists && echo.frame.minX < app.buttons["tab-delta"].frame.minX })
+        Thread.sleep(forTimeInterval: 4)
+        XCTAssertGreaterThan(echo.frame.minX, delta.frame.minX, "New activity moves no project while home is in front")
         XCTAssertTrue(delta.isSelected, "New activity must not move the project being read")
         attach(app, "iPhone carousel after new activity elsewhere")
         XCTAssertTrue(card.isHittable)
+        // Coming back from a thread sorts again, still on the project being read.
+        card.tap()
+        XCTAssertTrue(app.staticTexts["Codex"].firstMatch.waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(wait { echo.exists && echo.frame.minX < app.buttons["tab-delta"].frame.minX })
+        XCTAssertTrue(delta.isSelected)
+    }
+
+    /// A reply that lands just before a tap must not put another thread under the finger.
+    @MainActor func testNothingMovesUnderAFinger() async throws {
+        XCUIDevice.shared.orientation = UIDevice.current.userInterfaceIdiom == .pad ? .landscapeLeft : .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = launch()
+        let target = app.buttons["thread-new-root"], zulu = app.buttons["tab-zulu"], echo = app.buttons["tab-echo"]
+        XCTAssertTrue(target.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 4)
+        let place = target.frame
+        try await activity("?channel=echo")
+        for _ in 0..<12 {
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertEqual(target.frame, place, "New activity elsewhere moves nothing")
+        }
+        XCTAssertLessThan(zulu.frame.minX, echo.frame.minX)
+        // The thread above loses its last line, gets it back, and is then settled.
+        let above = app.buttons["thread-old-root"], aboveAt = above.frame
+        XCTAssertLessThan(aboveAt.minY, place.minY)
+        for (change, says) in [("?plain=old-root", ", You,"), ("", ", Codex,"), ("?closed=old-root", ", Closed,")] {
+            try await activity(change)
+            XCTAssertTrue(wait { above.label.contains(says) }, above.label)
+            XCTAssertEqual(above.frame, aboveAt, change)
+            XCTAssertEqual(target.frame, place, "Still there after \(change)")
+        }
+        attach(app, "A closed thread keeps its place")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
+        XCTAssertTrue(app.staticTexts["Newer root"].firstMatch.waitForExistence(timeout: 10), "The tap opened the thread that was there")
+        attach(app, "The thread under the finger")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(wait { echo.exists && target.exists && !above.exists }, "Back on home, the closed one is gone")
+        try await activity("?channel=echo")
+        app.buttons["all-projects"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(wait { echo.exists && zulu.exists && echo.frame.minX < zulu.frame.minX }, "Newest first again")
+        attach(app, "Sorted on return")
     }
 
     @MainActor func testHeaderKeepsNewThreadAndJobsOnTheTitleLine() {
@@ -174,12 +218,12 @@ final class CarouselUITests: XCTestCase {
         press(.downArrow)
         XCTAssertTrue(wait { card("old-root").isSelected })
 
-        // The last column on screen, then a project from beyond it becomes the newest.
+        // The last column on screen, then a project from beyond it becomes the newest: nothing moves.
         press(.rightArrow); press(.rightArrow)
         XCTAssertTrue(wait { card("charlie-0").isSelected })
         try await activity("?channel=echo")
-        XCTAssertTrue(wait { app.buttons["project-echo"].frame.minX < app.buttons["project-zulu"].frame.minX })
-        Thread.sleep(forTimeInterval: 1)
+        Thread.sleep(forTimeInterval: 4)
+        XCTAssertLessThan(app.buttons["tab-zulu"].frame.minX, app.buttons["tab-echo"].frame.minX)
         XCTAssertTrue(card("charlie-0").isSelected)
         let lane = app.scrollViews["project-carousel"].frame.insetBy(dx: -1, dy: -1)
         XCTAssertTrue(lane.contains(card("charlie-0").frame), "The selected card stays on screen")
@@ -187,7 +231,7 @@ final class CarouselUITests: XCTestCase {
 
         // Paged away by hand, nothing is selected and Return opens nothing.
         try await activity("")
-        XCTAssertTrue(wait { app.buttons["project-zulu"].frame.minX < app.buttons["project-echo"].frame.minX })
+        Thread.sleep(forTimeInterval: 2)
         if app.buttons["Previous projects"].isEnabled { app.buttons["Previous projects"].tap() }
         XCTAssertTrue(wait { range.label.hasPrefix("1–") })
         press(.downArrow)
@@ -202,8 +246,11 @@ final class CarouselUITests: XCTestCase {
         XCTAssertTrue(wait { range.label.hasPrefix("1–") })
         XCTAssertFalse(card("old-root").isSelected || card("new-root").isSelected, "Nothing is still selected")
 
-        // Bravo's agent is working and nothing is open there: the arrows cross it.
+        // Bravo's agent is working and nothing is open there, once its closed cards are gone: the arrows cross it.
         try await activity("?empty=bravo")
+        XCTAssertTrue(wait { card("bravo-0").label.contains(", Closed,") }, card("bravo-0").label)
+        app.buttons["all-projects"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(wait { !card("bravo-0").exists && app.buttons["project-bravo"].exists })
         press(.downArrow)
         XCTAssertTrue(wait { card("old-root").isSelected })

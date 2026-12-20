@@ -32,6 +32,35 @@ final class ProjectCarouselTests: XCTestCase {
         XCTAssertNil(lead(["a"], [], "a"))
     }
 
+    func testNothingMovesWhileHomeIsInFront() {
+        let order = HeldOrder()
+        struct Card: Identifiable, Equatable { let id: String; var text = "" }
+        func place(_ live: [String], holding: Bool = true) -> [String] {
+            order.place(live.map { Card(id: $0) }, in: "projects", holding: holding).map(\.id)
+        }
+        XCTAssertEqual(place(["a", "b", "c"], holding: false), ["a", "b", "c"])
+        XCTAssertEqual(place(["b", "a", "c"], holding: false), ["b", "a", "c"], "Not in front: newest first")
+        XCTAssertEqual(place(["b", "a", "c"]), ["b", "a", "c"])
+        XCTAssertEqual(place(["c", "b", "a"]), ["b", "a", "c"], "A new reply moves nothing")
+        XCTAssertEqual(place(["d", "c", "b", "a"]), ["b", "a", "c", "d"], "A newcomer joins at the end")
+        XCTAssertEqual(place(["e", "d", "c", "b", "a"]), ["b", "a", "c", "d", "e"], "and so does the next")
+        XCTAssertEqual(place(["e", "d", "c", "b"]), ["b", "a", "c", "d", "e"], "A closed one keeps its place")
+        let first = [Card(id: "x", text: "one"), Card(id: "y", text: "one")]
+        XCTAssertEqual(order.place(first, in: "threads-a", holding: true), first, "Each list has its own order")
+        XCTAssertEqual(order.place([Card(id: "y", text: "two")], in: "threads-a", holding: true),
+                       [Card(id: "x", text: "one"), Card(id: "y", text: "two")], "Closed as last seen, the rest up to date")
+        order.clear()
+        XCTAssertEqual(place(["e", "d", "c", "b"]), ["e", "d", "c", "b"], "Back on home, newest first again")
+    }
+
+    func testATapRightAfterTheCardsMovedOpensNothing() {
+        let order = HeldOrder(), now = Date()
+        XCTAssertTrue(order.takesTaps(at: now))
+        order.moved(at: now)
+        XCTAssertFalse(order.takesTaps(at: now.addingTimeInterval(0.3)))
+        XCTAssertTrue(order.takesTaps(at: now.addingTimeInterval(0.5)))
+    }
+
     func testTheSelectedProjectStaysOnScreen() {
         XCTAssertEqual(ProjectCarousel.firstShowing(selected: 3, first: 0, visible: 4), 0)
         XCTAssertEqual(ProjectCarousel.firstShowing(selected: 4, first: 0, visible: 4), 1)

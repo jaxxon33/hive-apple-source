@@ -55,6 +55,10 @@ struct CardStatus: Equatable {
     let symbol: String
     let label: String
 
+    static let closed = CardStatus(symbol: "checkmark.circle", label: "Closed")
+
+    private init(symbol: String, label: String) { (self.symbol, self.label) = (symbol, label) }
+
     init(_ thread: TriageThread, now: Date = Date()) {
         let due = thread.followUp.flatMap(Dates.parse).map { $0 <= now } ?? false
         switch (thread.status, thread.reportKind) {
@@ -66,4 +70,33 @@ struct CardStatus: Equatable {
         default: (symbol, label) = ("bell", "Needs you")
         }
     }
+}
+
+/// Keeps every project and thread on home where it is while home is in front, so a reply that
+/// arrives just before a tap cannot put another project or thread under the finger (2026-12-19).
+/// Newcomers join at the end and closed ones stay, as last seen. Leaving home sorts everything again.
+final class HeldOrder {
+    /// A tap this soon after the cards moved was aimed at what was there before.
+    static let pause: TimeInterval = 0.5
+
+    private var lists: [String: [Any]] = [:]
+    private var movedAt = Date.distantPast
+
+    /// `live` in the order to show it.
+    func place<Item: Identifiable>(_ live: [Item], in list: String, holding: Bool) -> [Item] {
+        guard holding else { lists[list] = nil; return live }
+        let now = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let held = (lists[list] as? [Item] ?? []).map { now[$0.id] ?? $0 }
+        let placed = Set(held.map(\.id))
+        let shown = held + live.filter { !placed.contains($0.id) }
+        lists[list] = shown
+        return shown
+    }
+
+    func clear() { lists = [:] }
+
+    /// Sorting again, a longer title or a line above moved the cards.
+    func moved(at date: Date = Date()) { movedAt = date }
+
+    func takesTaps(at date: Date = Date()) -> Bool { date.timeIntervalSince(movedAt) >= Self.pause }
 }
