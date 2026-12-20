@@ -9,7 +9,7 @@ struct UndoToast: View {
         if let offer = store.undoOffer {
             HStack(spacing: 14) {
                 Text(offer.label).hiveFont(.callout)
-                Button("Undo") { Task { await store.undo(offer) } }
+                Button("Undo") { store.undo(offer) }
                     .bold()
                     .keyboardShortcut("z", modifiers: .command)
                     .accessibilityIdentifier("undo-triage")

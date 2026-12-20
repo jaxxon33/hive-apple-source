@@ -498,18 +498,25 @@ final class HiveStore: ObservableObject {
         }
     }
 
-    func undo(_ offer: UndoOffer) async {
+    func undo(_ offer: UndoOffer) {
         guard undoOffer === offer else { return }
+        // Cancel Next in the tap handler, before the refresh can resume on the main actor.
         offer.undoRequested = true
         undoOffer = nil
-        do {
-            let undone = try await client.undo(rootId: offer.rootId)
-            notice = undone ? "Undone" : "Too late to undo: the thread changed."
-            FeedbackEngine.shared.play(undone ? .undo : .failed)
-        } catch {
-            notice = error.localizedDescription
-            FeedbackEngine.shared.play(.failed)
+        let connection = connectionID
+        Task {
+            guard connectionID == connection else { return }
+            do {
+                let undone = try await client.undo(rootId: offer.rootId)
+                guard connectionID == connection else { return }
+                notice = undone ? "Undone" : "Too late to undo: the thread changed."
+                FeedbackEngine.shared.play(undone ? .undo : .failed)
+            } catch {
+                guard connectionID == connection else { return }
+                notice = error.localizedDescription
+                FeedbackEngine.shared.play(.failed)
+            }
+            await refresh()
         }
-        await refresh()
     }
 }
