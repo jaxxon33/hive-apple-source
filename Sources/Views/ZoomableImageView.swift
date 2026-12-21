@@ -183,4 +183,105 @@ private final class DraggableImageView: NSView {
         if canDrag { NSCursor.openHand.set() }
     }
 }
+
+#elseif HIVE2 && os(iOS)
+import UIKit
+
+/// The iPhone and iPad photo viewer. Opens with the whole image in view and keeps it fitted
+/// when the sheet resizes or the device rotates. Pinch or double-tap to zoom, drag to move
+/// around once enlarged, and the toolbar zooms in steps.
+final class ZoomableImageView: UIScrollView, UIScrollViewDelegate {
+    static let stepFactor: CGFloat = 1.5
+    private(set) var isFitted = true
+    var onZoom: (() -> Void)?
+    private let imageView: UIImageView
+    private let imageSize: CGSize
+    private var laidOutSize: CGSize = .zero
+
+    init(image: CGImage) {
+        imageSize = CGSize(width: image.width, height: image.height)
+        imageView = UIImageView(image: UIImage(cgImage: image))
+        imageView.frame = CGRect(origin: .zero, size: imageSize)
+        super.init(frame: .zero)
+        delegate = self
+        addSubview(imageView)
+        contentSize = imageSize
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = false
+        decelerationRate = .fast
+        // SwiftUI already lays this view out below the toolbar.
+        contentInsetAdjustmentBehavior = .never
+        imageView.isAccessibilityElement = true
+        imageView.accessibilityLabel = "Photo"
+        imageView.accessibilityTraits = .image
+        accessibilityIdentifier = "image-viewer"
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        addGestureRecognizer(doubleTap)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    var isAtMaximum: Bool { zoomScale >= maximumZoomScale * 0.999 }
+
+    /// The zoom that shows the whole image. A tiny image stops at 4× rather than filling the screen with blur.
+    private var fitScale: CGFloat {
+        guard bounds.width > 0, bounds.height > 0 else { return 1 }
+        return min(bounds.width / imageSize.width, bounds.height / imageSize.height, 4)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.size != laidOutSize, bounds.width > 0, bounds.height > 0 else { return }
+        laidOutSize = bounds.size
+        // Keep the limits current, and follow the view while fitted or once it outgrows the zoom.
+        let fit = fitScale
+        let follows = isFitted || zoomScale <= fit
+        minimumZoomScale = fit
+        maximumZoomScale = max(fit * 8, 4)
+        if follows {
+            zoomScale = fit
+            centre()
+            contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)
+        }
+        centre()
+        zoomChanged()
+    }
+
+    /// Keeps an image smaller than the view in the middle instead of the corner.
+    private func centre() {
+        let shown = CGSize(width: imageSize.width * zoomScale, height: imageSize.height * zoomScale)
+        let x = max(0, (bounds.width - shown.width) / 2), y = max(0, (bounds.height - shown.height) / 2)
+        let inset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+        if contentInset != inset { contentInset = inset }
+    }
+
+    private func zoomChanged() {
+        isFitted = zoomScale <= minimumZoomScale * 1.001
+        let percent = Int((zoomScale * 100).rounded())
+        accessibilityValue = isFitted ? "Fitted, \(percent)%" : "\(percent)%"
+        onZoom?()
+    }
+
+    func fit() { setZoomScale(minimumZoomScale, animated: true) }
+
+    /// Zoom about a point in the image, or the middle of what is showing.
+    func step(by factor: CGFloat, around point: CGPoint? = nil) {
+        let scale = min(maximumZoomScale, max(minimumZoomScale, zoomScale * factor))
+        let middle = point ?? convert(CGPoint(x: bounds.midX, y: bounds.midY), to: imageView)
+        let size = CGSize(width: bounds.width / scale, height: bounds.height / scale)
+        zoom(to: CGRect(x: middle.x - size.width / 2, y: middle.y - size.height / 2,
+                        width: size.width, height: size.height), animated: true)
+    }
+
+    @objc private func doubleTapped(_ tap: UITapGestureRecognizer) {
+        if isFitted { step(by: 2.5, around: tap.location(in: imageView)) } else { fit() }
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        centre()
+        zoomChanged()
+    }
+}
 #endif

@@ -6,7 +6,7 @@ import Photos
 #endif
 
 /// Photo previews in posts on iPhone, iPad and Mac. The Mac opens the full image in its own
-/// window (ImageWindow). Bytes come from the configured Hive API
+/// window (ImageWindow); iPhone and iPad open it in a sheet that pinches to zoom. Bytes come from the configured Hive API
 /// (`/api/triage/media`), like the TV, so no media host ever receives a device token.
 struct MessageImageThumbnail: View {
     @EnvironmentObject private var store: HiveStore
@@ -18,12 +18,14 @@ struct MessageImageThumbnail: View {
     @State private var showFull = false
     @State private var fullFile: URL?
     @State private var notice: String?
+    @StateObject private var zoom = PhotoZoom()
     #endif
 
     private func open() {
         #if os(macOS)
         openWindow(id: ImageWindowRequest.windowID, value: ImageWindowRequest(rootId: rootId, url: url, store: store))
         #else
+        zoom.reset()
         showFull = true
         #endif
     }
@@ -46,14 +48,26 @@ struct MessageImageThumbnail: View {
         .overlay(alignment: .bottomLeading) { noticeLabel }
         .sheet(isPresented: $showFull) {
             NavigationStack {
-                ScrollView([.horizontal, .vertical]) {
-                    MessageImageContent(rootId: rootId, url: url, thumbnail: false) { bytes in
-                        fullFile = try? PhotoFile.write(bytes, for: url)
-                    }
+                MessageImageContent(rootId: rootId, url: url, thumbnail: false, zoom: zoom) { bytes in
+                    fullFile = try? PhotoFile.write(bytes, for: url)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .bottom) { noticeLabel }
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { showFull = false } }
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        Button("Zoom Out", systemImage: "minus.magnifyingglass") { zoom.step(by: 1 / ZoomableImageView.stepFactor) }
+                            .disabled(!zoom.isShowing || zoom.isFitted)
+                            .accessibilityIdentifier("image-zoom-out")
+                        Spacer()
+                        Button("Fit", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { zoom.fit() }
+                            .disabled(!zoom.isShowing || zoom.isFitted)
+                            .accessibilityIdentifier("image-fit")
+                        Spacer()
+                        Button("Zoom In", systemImage: "plus.magnifyingglass") { zoom.step(by: ZoomableImageView.stepFactor) }
+                            .disabled(!zoom.isShowing || zoom.isAtMaximum)
+                            .accessibilityIdentifier("image-zoom-in")
+                    }
                     if let fullFile {
                         ToolbarItem(placement: .primaryAction) {
                             ShareLink(item: fullFile) { Label("Share", systemImage: "square.and.arrow.up") }
@@ -146,6 +160,9 @@ private struct MessageImageContent: View {
     let rootId: String
     let url: URL
     let thumbnail: Bool
+    #if os(iOS)
+    var zoom: PhotoZoom? = nil
+    #endif
     var onLoaded: ((Data) -> Void)? = nil
     @State private var image: CGImage?
     @State private var failure: String?
@@ -157,7 +174,15 @@ private struct MessageImageContent: View {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
                         .accessibilityLabel("Photo preview")
                 } else {
+                    #if os(iOS)
+                    if let zoom {
+                        ZoomablePhoto(image: image, zoom: zoom)
+                    } else {
+                        Image(decorative: image, scale: 1)
+                    }
+                    #else
                     Image(decorative: image, scale: 1)
+                    #endif
                 }
             } else if let failure {
                 Text(failure).hiveFont(.caption).foregroundStyle(.secondary)
@@ -178,4 +203,46 @@ private struct MessageImageContent: View {
         }
     }
 }
+#if os(iOS)
+/// Connects the full-size sheet's toolbar to the UIKit view that owns the zoom.
+final class PhotoZoom: ObservableObject {
+    @Published fileprivate(set) var isShowing = false
+    @Published fileprivate(set) var isFitted = true
+    @Published fileprivate(set) var isAtMaximum = false
+    weak var view: ZoomableImageView?
+
+    func step(by factor: CGFloat) { view?.step(by: factor) }
+    func fit() { view?.fit() }
+
+    /// Before a new sheet opens, so the buttons wait for its image.
+    func reset() {
+        view = nil
+        isShowing = false
+        isFitted = true
+        isAtMaximum = false
+    }
+}
+
+private struct ZoomablePhoto: UIViewRepresentable {
+    let image: CGImage
+    let zoom: PhotoZoom
+
+    func makeUIView(context: Context) -> ZoomableImageView {
+        let view = ZoomableImageView(image: image)
+        zoom.view = view
+        view.onZoom = { [weak zoom, weak view] in
+            // Layout can report a zoom while SwiftUI is updating; publish afterwards.
+            DispatchQueue.main.async {
+                guard let zoom, let view, zoom.view === view else { return }
+                if !zoom.isShowing { zoom.isShowing = true }
+                if zoom.isFitted != view.isFitted { zoom.isFitted = view.isFitted }
+                if zoom.isAtMaximum != view.isAtMaximum { zoom.isAtMaximum = view.isAtMaximum }
+            }
+        }
+        return view
+    }
+
+    func updateUIView(_ view: ZoomableImageView, context: Context) {}
+}
+#endif
 #endif

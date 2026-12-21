@@ -29,7 +29,46 @@ final class PhotoPreviewTests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 20), "Full-size view has no Share button")
         XCTAssertTrue(app.buttons["Save to Photos"].exists)
+        assertZooms(app)
         app.buttons["Done"].tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 10))
+    }
+
+    /// Opens fitted; pinch, double-tap and the toolbar zoom in and back out (2026-12-21 request).
+    private func assertZooms(_ app: XCUIApplication) {
+        let viewer = app.scrollViews["image-viewer"]
+        XCTAssertTrue(viewer.waitForExistence(timeout: 20), "Full-size photo has no zoomable viewer")
+        let fit = app.buttons["image-fit"], zoomIn = app.buttons["image-zoom-in"]
+        XCTAssertTrue(fit.waitForExistence(timeout: 10) && zoomIn.exists, "No zoom buttons")
+        expect(viewer, fitted: true, "Did not open with the whole photo in view")
+        XCTAssertFalse(fit.isEnabled)
+
+        viewer.pinch(withScale: 3, velocity: 2)
+        expect(viewer, fitted: false, "Pinch did not zoom in")
+        XCTAssertTrue(fit.waitForEnabled(), "Fit stays disabled after zooming in")
+        fit.tap()
+        expect(viewer, fitted: true, "Fit did not show the whole photo again")
+
+        zoomIn.tap()
+        expect(viewer, fitted: false, "Zoom In did nothing")
+        viewer.doubleTap()
+        expect(viewer, fitted: true, "Double-tap on a zoomed photo did not fit it")
+        viewer.doubleTap()
+        expect(viewer, fitted: false, "Double-tap on a fitted photo did not zoom in")
+        viewer.pinch(withScale: 0.2, velocity: -2)
+        expect(viewer, fitted: true, "Pinching in did not zoom back out")
+    }
+
+    private func expect(_ viewer: XCUIElement, fitted: Bool, _ message: String) {
+        let predicate = NSPredicate(format: fitted ? "value BEGINSWITH 'Fitted'" : "NOT (value BEGINSWITH 'Fitted')")
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: viewer)], timeout: 10)
+        XCTAssertEqual(result, .completed, "\(message) (viewer value: \(String(describing: viewer.value)))")
+    }
+}
+
+private extension XCUIElement {
+    func waitForEnabled(timeout: TimeInterval = 10) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: self)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
     }
 }
