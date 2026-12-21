@@ -63,6 +63,14 @@ final class PhotoPreviewTests: XCTestCase {
         let predicate = NSPredicate(format: fitted ? "value BEGINSWITH 'Fitted'" : "NOT (value BEGINSWITH 'Fitted')")
         let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: viewer)], timeout: 10)
         XCTAssertEqual(result, .completed, "\(message) (viewer value: \(String(describing: viewer.value)))")
+        // Zooming animates; a gesture sent mid-animation is ignored, so wait for the zoom to settle.
+        var last = viewer.value as? String
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.25)
+            let now = viewer.value as? String
+            if now == last { return }
+            last = now
+        }
     }
 }
 
