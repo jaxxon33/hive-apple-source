@@ -1,5 +1,6 @@
 """Deterministic, local-only API for simulator UI tests (port 18761)."""
 import json
+from threading import Event
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 import os
@@ -76,6 +77,10 @@ if image_fixture:
     content = f"Screenshot attached. [Promo]({drive_url}?usp=drivesdk) and [document]({document_url})."
 drive_ranges = []
 
+# Hold the first refresh after a write until the reader test makes its next choice.
+advance_fixture = False
+advance_waiting = Event()
+advance_release = Event()
 settle_fixture = bool(os.getenv("HIVE_FIXTURE_SETTLE"))
 settled = False
 snoozed = False
@@ -212,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"{}")
 
     def do_GET(self):
-        global settled, working, archived_woken, snoozed, deck_extra, fail_next_snooze, delay_unanchored, channels, recent_moved, recent_empty, recent_closed, recent_plain
+        global advance_fixture, settled, working, archived_woken, snoozed, deck_extra, fail_next_snooze, delay_unanchored, channels, recent_moved, recent_empty, recent_closed, recent_plain
         if tools_fixture and self.path == "/api/setup/status":
             data = dict(mode="normal", claimed=True, ownerSource="config", installPubkey=None,
                         owner="f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
@@ -318,6 +323,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(image)))
                 self.end_headers(); self.wfile.write(image); return
             data = dict(name="Promo (30s).mp4", mimeType="video/mp4", size=1, stream="/api/triage/drive/stream/ticket")
+        elif self.path == "/test/advance-waiting" and settle_fixture:
+            data = dict(waiting=advance_waiting.wait(3))
+        elif self.path == "/test/advance-release" and settle_fixture:
+            advance_release.set()
+            data = {}
         elif self.path.startswith("/test/reset") and settle_fixture:
             query = parse_qs(urlparse(self.path).query)
             settled = False
@@ -326,6 +336,9 @@ class Handler(BaseHTTPRequestHandler):
             deck_extra = False
             snoozed_ids.clear()
             fail_next_snooze = False
+            advance_fixture = query.get("advance") == ["1"]
+            advance_waiting.clear()
+            advance_release.clear()
             delay_unanchored = query.get("delay") == ["1"]
             triage_writes.clear()
             data = {}
@@ -366,7 +379,8 @@ class Handler(BaseHTTPRequestHandler):
                 if delay_unanchored:
                     import time
                     time.sleep(0.6)
-                data = dict(events=settle_events, total=4, truncated=False, anchored=False)
+                events = [dict(e, content="Short post") for e in settle_events] if advance_fixture else settle_events
+                data = dict(events=events, total=4, truncated=False, anchored=False)
             elif routine_fixture:
                 plain_approved = bool(os.getenv("HIVE_FIXTURE_ROUTINE_PLAIN"))
                 routine_items = [
@@ -403,6 +417,13 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path.startswith("/api/triage"):
             if settle_fixture:
                 settle_threads = [dict(thread, lastId="post-3", count=4, status=("snoozed" if (snoozed or "root" in snoozed_ids) else "settled" if settled else "needs_you"))]
+                if advance_fixture:
+                    if (settled or snoozed) and not advance_waiting.is_set():
+                        advance_waiting.set()
+                        advance_release.wait(15)
+                    for suffix, title in [("b", "Automatic next"), ("c", "My new choice")]:
+                        settle_threads.append(dict(thread, rootId="root-" + suffix, title=title, rootSnippet=title,
+                                                   lastSnippet=title, lastId="post-3", count=4))
                 if deck_extra:
                     settle_threads.append(dict(thread, rootId="root-2", channelId="channel-1", channelName="channel-01",
                                                rootSnippet="Second deck fixture", lastSnippet="Second deck fixture",

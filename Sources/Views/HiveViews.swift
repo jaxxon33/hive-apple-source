@@ -510,12 +510,41 @@ extension HiveStore {
     }
 }
 
+/// One reader owns the automatic Next request, even when its action panel
+/// changes layout. An old task must not replace a later choice in this window.
+@MainActor
+private final class ThreadAdvance {
+    private var pending: UUID?
+
+    func cancel() { pending = nil }
+
+    func perform(_ label: String, thread: TriageThread, store: HiveStore,
+                 path: Binding<[RootView.Route]>, work: @escaping (HiveClient) async throws -> Void) {
+        let origin = path.wrappedValue
+        guard RootView.viewingRootId(for: origin) == thread.rootId else { return }
+        let connection = store.connectionID
+        let offer = HiveStore.UndoOffer(rootId: thread.rootId)
+        pending = offer.id
+        Task {
+            guard connection == store.connectionID,
+                  await store.perform(label, undo: offer, work) else { return }
+            guard pending == offer.id, !offer.undoRequested, path.wrappedValue == origin else {
+                ThreadTrace.shared.record(.superseded, thread.rootId, screen: RootView.viewingRootId(for: path.wrappedValue))
+                return
+            }
+            pending = nil
+            path.wrappedValue = store.next(after: thread).map { [.thread($0)] } ?? []
+        }
+    }
+}
+
 struct ThreadView: View {
     @EnvironmentObject private var store: HiveStore
     let rootId: String
     @Binding var path: [RootView.Route]
     /// Set when opening a search hit, including one older than the newest page.
     var focusEventId: String? = nil
+    @State private var advance = ThreadAdvance()
     @State private var liveFocus: String?
     #if HIVE2
     @State private var showSearch = false
@@ -578,6 +607,8 @@ struct ThreadView: View {
                     .padding(PlatformLayout.padding)
             }
         }
+        .onChange(of: path) { advance.cancel() }
+        .onDisappear { advance.cancel() }
         .onChange(of: rootId, initial: true) { _, id in ThreadTrace.shared.record(.visible, id) }
         .onChange(of: rootId) { _, _ in
             jumpedToLatest = false
@@ -615,9 +646,8 @@ struct ThreadView: View {
             ForEach(SnoozePreset.allCases) { preset in
                 Button(preset.label) {
                     guard let thread else { return }
-                    Task {
-                        await store.perform("Snoozed", undoRoot: thread.rootId) { try await $0.snooze(thread, preset: preset) }
-                        goNext(from: thread)
+                    advance.perform("Snoozed", thread: thread, store: store, path: $path) {
+                        try await $0.snooze(thread, preset: preset)
                     }
                 }
             }
@@ -630,9 +660,8 @@ struct ThreadView: View {
             SnoozeTimeSheet { date in
                 showSetTime = false
                 guard let thread else { return }
-                Task {
-                    guard await store.perform("Snoozed", undoRoot: thread.rootId, { try await $0.snooze(thread, until: date) }) else { return }
-                    goNext(from: thread)
+                advance.perform("Snoozed", thread: thread, store: store, path: $path) {
+                    try await $0.snooze(thread, until: date)
                 }
             }
         }
@@ -640,6 +669,9 @@ struct ThreadView: View {
         #if HIVE2
         // Owned here, not by the reply tiles: rotating swaps the bottom bar
         // for the side column, and the open composer must survive that.
+        .onChange(of: replyRequest != nil || showSearch || showCanvas) { _, presented in
+            if presented { advance.cancel() }
+        }
         .environment(\.threadReplyRequest, $replyRequest)
         .hiveComposerPresentation(item: $replyRequest) { request in
             ComposerView(channelId: request.channelId, rootId: request.rootId, initialRecipient: request.recipient,
@@ -816,7 +848,7 @@ struct ThreadView: View {
             messages
                 .frame(minWidth: PlatformLayout.readerWidth, maxWidth: .infinity)
             if let thread {
-                ActionPanel(thread: thread, showSnooze: $showSnooze, showSetTime: $showSetTime, path: $path, canSettle: canSettle, newerBelow: newerBelow, settleThrough: settleThrough)
+                ActionPanel(thread: thread, advance: advance, showSnooze: $showSnooze, showSetTime: $showSetTime, path: $path, canSettle: canSettle, newerBelow: newerBelow, settleThrough: settleThrough)
                     // Wide enough for two agent tiles side by side.
                     .frame(width: max(PlatformLayout.actionsWidth * textScale, AgentTile.width(scale: textScale) * 2 + 8))
             } else if read != nil, store.payload != nil {
@@ -831,7 +863,7 @@ struct ThreadView: View {
             .padding(.horizontal, PlatformLayout.padding)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let thread {
-                    ActionPanel(thread: thread, showSnooze: $showSnooze, showSetTime: $showSetTime, path: $path, compact: true, canSettle: canSettle, newerBelow: newerBelow, settleThrough: settleThrough)
+                    ActionPanel(thread: thread, advance: advance, showSnooze: $showSnooze, showSetTime: $showSetTime, path: $path, compact: true, canSettle: canSettle, newerBelow: newerBelow, settleThrough: settleThrough)
                 } else if read != nil, store.payload != nil {
                     SettledThreadPanel(rootId: rootId, compact: true)
                 }
@@ -1122,10 +1154,6 @@ struct ThreadView: View {
     private var mentionNames: [String] {
         (read?.events.map(\.label) ?? []) + store.channels
             .filter { $0.channelType == "dm" }.map(\.channelName)
-    }
-
-    private func goNext(from thread: TriageThread) {
-        path = store.next(after: thread).map { [.thread($0)] } ?? []
     }
 }
 
@@ -1620,6 +1648,7 @@ private struct SettledThreadPanel: View {
 private struct ActionPanel: View {
     @EnvironmentObject private var store: HiveStore
     let thread: TriageThread
+    let advance: ThreadAdvance
     @Binding var showSnooze: Bool
     @Binding var showSetTime: Bool
     @Binding var path: [RootView.Route]
@@ -1712,9 +1741,8 @@ private struct ActionPanel: View {
             if thread.status != .settled {
                 Button {
                     guard canSettle else { return }
-                    Task {
-                        guard await store.perform("Settled", undoRoot: thread.rootId, { try await $0.settle(thread, through: settleThrough) }) else { return }
-                        path = store.next(after: thread).map { [.thread($0)] } ?? []
+                    advance.perform("Settled", thread: thread, store: store, path: $path) {
+                        try await $0.settle(thread, through: settleThrough)
                     }
                 } label: {
                     VStack(spacing: 3) {
@@ -1738,9 +1766,8 @@ private struct ActionPanel: View {
                 Menu("Snooze…") {
                     ForEach(SnoozePreset.allCases) { preset in
                         Button(preset.label) {
-                            Task {
-                                guard await store.perform("Snoozed", undoRoot: thread.rootId, { try await $0.snooze(thread, preset: preset) }) else { return }
-                                path = store.next(after: thread).map { [.thread($0)] } ?? []
+                            advance.perform("Snoozed", thread: thread, store: store, path: $path) {
+                                try await $0.snooze(thread, preset: preset)
                             }
                         }
                     }
