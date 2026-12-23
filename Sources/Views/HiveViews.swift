@@ -17,6 +17,7 @@ struct RootView: View {
         case projects
         case quiet
         case desktop
+        case displays
         case jobs
         case deck
     }
@@ -49,6 +50,12 @@ struct RootView: View {
                     case .desktop:
                         #if HIVE2
                         DesktopScreen()
+                        #else
+                        EmptyView()
+                        #endif
+                    case .displays:
+                        #if HIVE2
+                        DisplaysScreen()
                         #else
                         EmptyView()
                         #endif
@@ -1422,6 +1429,7 @@ private struct MessageRow: View, Equatable {
                 // so a full post gets one tap to copy all of it.
                 if previewLines == nil {
                     Spacer(minLength: 0)
+                    ShowOnTVButton(event: event, rootId: rootId, mediaHost: mediaHost)
                     CopyMessageButton(text: bodyText ?? event.content, id: event.id)
                 }
                 #endif

@@ -193,6 +193,7 @@ struct ProjectCarouselView: View {
         HStack(spacing: CardLayout.gap) {
             allProjects(titled: true)
             desktop(titled: true)
+            tvs(titled: true)
             quiet(home.quiet.count, style: CarouselButtonStyle())
             Spacer(minLength: 0)
             if home.open.count > columns {
@@ -225,6 +226,7 @@ struct ProjectCarouselView: View {
         return HStack(spacing: CardLayout.gap) {
             allProjects(titled: false)
             desktop(titled: false)
+            tvs(titled: false)
             ScrollViewReader { scroller in
                 ScrollView(.horizontal) {
                     HStack(spacing: 2) {
@@ -313,6 +315,23 @@ struct ProjectCarouselView: View {
             .buttonStyle(CarouselButtonStyle(fill: tone?.fill ?? CardLayout.cardFill, ink: tone?.text ?? .primary))
             .accessibilityIdentifier("desktop-tile")
             .accessibilityLabel("Desktop, \(Desktop.holderLine(status))")
+        }
+        #endif
+    }
+
+    @ViewBuilder private func tvs(titled: Bool) -> some View {
+        #if HIVE2
+        if !store.displays.isEmpty {
+            let showing = store.displays.contains { $0.showing != nil }
+            Button { path.append(.displays) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "tv").foregroundStyle(showing ? Tone.inFlight.ink : .primary)
+                    if titled { Text("TVs") }
+                }
+            }
+            .buttonStyle(CarouselButtonStyle())
+            .accessibilityIdentifier("displays-tile")
+            .accessibilityLabel("TVs, \(Displays.summary(store.displays, access: store.displayAccess))")
         }
         #endif
     }

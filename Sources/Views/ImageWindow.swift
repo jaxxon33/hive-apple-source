@@ -29,6 +29,7 @@ struct ImageWindow: View {
     @State private var image: CGImage?
     @State private var file: URL?
     @State private var failure: String?
+    @State private var tv: ShowOnTVRequest?
 
     var body: some View {
         let current = request.isCurrent(in: store)
@@ -59,12 +60,19 @@ struct ImageWindow: View {
                     .disabled(!current || image == nil || zoom.isAtMaximum)
                     .help("Zoom in (⌘+)")
                     .accessibilityIdentifier("image-zoom-in")
+                if current, !store.displays.isEmpty {
+                    Button("Show on TV", systemImage: "tv") { tv = ShowOnTVRequest(rootId: request.rootId, items: [.image(request.url)]) }
+                        .help("Show on TV")
+                        .accessibilityIdentifier("image-show-on-tv")
+                }
                 if current, let file {
                     ShareLink(item: file) { Label("Share", systemImage: "square.and.arrow.up") }
                 }
             }
         }
+        .showsOnTV($tv)
         .task(id: current) {
+            tv = nil
             image = nil; file = nil; failure = nil
             guard current, let server = URL(string: request.server) else { return dismiss() }
             do {

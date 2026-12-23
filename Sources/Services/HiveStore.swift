@@ -45,6 +45,7 @@ final class HiveStore: ObservableObject {
         telemetryConfigCheckedAt = nil
         usageConfigured = false
         desktopWatch = Desktop.drop(desktopWatch); publishDesktop()
+        clearDisplays()
         #if os(macOS)
         MacSigningApproval.shared.end()
         #endif
@@ -92,6 +93,11 @@ final class HiveStore: ObservableObject {
     @Published private(set) var desktop: Desktop.Status?
     /// False when the last status read failed and `desktop` is the previous one.
     @Published private(set) var desktopFresh = true
+    @Published private(set) var displays: [HiveDisplay] = []
+    @Published private(set) var displayAccess = DisplayAccess.none
+    /// What to open on a new display.
+    @Published private(set) var displayAddress = ""
+    private var displaysTicket = 0
     private var desktopWatch = Desktop.Watch()
     #endif
 
@@ -325,7 +331,9 @@ final class HiveStore: ObservableObject {
             if status.paired, let key = inboxKey(for: client.baseURL, credential: triageCredential) {
                 try? InboxSnapshot.appCache?.save(fresh, using: key)
             }
-            await refreshDesktop()
+            async let desktopRead: Void = refreshDesktop()
+            async let displaysRead: Void = refreshDisplays()
+            _ = await (desktopRead, displaysRead)
             #endif
         } catch {
             guard generation == connectionGeneration, read == inboxReadGeneration else { return }
@@ -357,6 +365,25 @@ final class HiveStore: ObservableObject {
         let finished = Desktop.Context(server: baseURLString, paired: DeviceToken.load() != nil)
         desktopWatch = Desktop.finishRead(desktopWatch, ticket: ticket, context: finished, poll: poll)
         publishDesktop()
+    }
+
+    /// TVs this server knows, once this device may use them.
+    func refreshDisplays() async {
+        guard hasServer else { return }
+        displaysTicket += 1
+        let ticket = displaysTicket
+        guard let read = await client.displays(), ticket == displaysTicket else { return }
+        // Only real changes are published: this runs every couple of seconds on the TVs screen.
+        if displayAccess != read.access { displayAccess = read.access }
+        if displays != read.list.displays { displays = read.list.displays }
+        if displayAddress != read.list.addUrl { displayAddress = read.list.addUrl }
+    }
+
+    private func clearDisplays() {
+        displaysTicket += 1
+        displayAccess = .none
+        displays = []
+        displayAddress = ""
     }
 
     private func publishDesktop() {
@@ -446,6 +473,7 @@ final class HiveStore: ObservableObject {
         agentTiles = nil
         desktopWatch = Desktop.drop(desktopWatch)
         publishDesktop()
+        clearDisplays()
         #endif
     }
 
