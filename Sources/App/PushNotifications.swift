@@ -36,7 +36,12 @@ final class PushCenter: ObservableObject {
     func sync(_ store: HiveStore) async {
         self.store = store
         await refreshAuthorization()
-        guard isEnabled, store.scope != nil else { return }
+        guard isEnabled else { return }
+        guard store.scope != nil else {
+            // hive-api forgets a revoked device's token, so pairing again must send it again.
+            uploadedKey = nil
+            return
+        }
         if authorization == .notDetermined {
             _ = try? await center.requestAuthorization(options: [.alert, .badge, .sound])
             await refreshAuthorization()
