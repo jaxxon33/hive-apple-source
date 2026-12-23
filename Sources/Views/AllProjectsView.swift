@@ -21,6 +21,7 @@ struct AllProjectsView: View {
                     grid(home.quiet) { path.append(.channel($0)) }
                 } else {
                     desktop
+                    tvs
                     section("Open", home.open) { channel in
                         // Its threads are on home, so go there.
                         lead = channel.id
@@ -47,6 +48,22 @@ struct AllProjectsView: View {
                 }
             }
             .buttonStyle(ThreadCardStyle())
+        }
+        #endif
+    }
+
+    @ViewBuilder private var tvs: some View {
+        #if HIVE2
+        if store.displayAccess != .none {
+            Button { path.append(.displays) } label: {
+                row(tone: store.displays.contains { $0.showing != nil } ? .fresh : .quiet) {
+                    Text("TVs").bold()
+                    Spacer()
+                    Text(Displays.summary(store.displays, access: store.displayAccess)).foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(ThreadCardStyle())
+            .accessibilityIdentifier("displays-row")
         }
         #endif
     }

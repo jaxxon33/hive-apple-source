@@ -31,6 +31,12 @@ struct OwnerServiceClient {
         }
         return try JSONDecoder().decode(T.self, from: data)
     }
+
+    /// Whether a paired device may use the TVs.
+    func setDisplays(_ id: String, allowed: Bool) async throws {
+        let grant = try JSONSerialization.data(withJSONObject: ["action": "set-displays", "id": id, "displays": allowed] as [String: Any], options: [.sortedKeys])
+        _ = try await call("/api/auth/devices", method: "POST", payload: grant, as: Ignored.self)
+    }
 }
 
 struct DeviceManagementView: View {
@@ -54,8 +60,10 @@ struct DeviceManagementView: View {
         let createdAt: String
         var desktopView: Bool
         var desktopStop: Bool
+        /// Nil on a server without TVs.
+        var displays: Bool?
 
-        enum CodingKeys: String, CodingKey { case id, label, scope, createdAt, desktopView, desktopStop }
+        enum CodingKeys: String, CodingKey { case id, label, scope, createdAt, desktopView, desktopStop, displays }
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             id = try values.decode(String.self, forKey: .id)
@@ -64,6 +72,7 @@ struct DeviceManagementView: View {
             createdAt = try values.decode(String.self, forKey: .createdAt)
             desktopView = try values.decodeIfPresent(Bool.self, forKey: .desktopView) ?? false
             desktopStop = try values.decodeIfPresent(Bool.self, forKey: .desktopStop) ?? false
+            displays = try values.decodeIfPresent(Bool.self, forKey: .displays)
         }
     }
     struct ListResponse: Decodable { let devices: [Device] }
@@ -126,12 +135,22 @@ struct DeviceManagementView: View {
                         get: { device.scope == "triage" && device.desktopStop },
                         set: { device.desktopStop = $0 }
                     )).disabled(device.scope != "triage")
-                    Button("Save desktop access") {
+                    if device.displays != nil {
+                        Toggle("Use TVs", isOn: Binding(
+                            get: { device.scope == "triage" && device.displays == true },
+                            set: { device.displays = $0 }
+                        )).disabled(device.scope != "triage")
+                    }
+                    Button("Save access") {
                         operation {
                             let client = try await ownerClient()
                             let payload = try Desktop.grantBody(action: "set-desktop", userCode: nil, id: device.id, scope: device.scope, view: device.desktopView, stop: device.desktopStop)
                             _ = try await client.call("/api/auth/devices", method: "POST", payload: payload, as: Ignored.self)
-                            result = "Desktop access saved for \(device.label)."
+                            if let displays = device.displays {
+                                try await client.setDisplays(device.id, allowed: device.scope == "triage" && displays)
+                                await store.refreshDisplays()
+                            }
+                            result = "Access saved for \(device.label)."
                         }
                     }.disabled(busy)
                 }

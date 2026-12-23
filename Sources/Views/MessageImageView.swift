@@ -12,10 +12,12 @@ struct MessageImageThumbnail: View {
     @EnvironmentObject private var store: HiveStore
     let rootId: String
     let url: URL
+    @State private var tv: ShowOnTVRequest?
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     #else
     @State private var showFull = false
+    @State private var tvFull: ShowOnTVRequest?
     @State private var fullFile: URL?
     @State private var notice: String?
     @StateObject private var zoom = PhotoZoom()
@@ -43,6 +45,7 @@ struct MessageImageThumbnail: View {
             Button("Save to Photos", systemImage: "square.and.arrow.down") { Task { await save() } }
             #endif
             Button("View Full Size", systemImage: "arrow.up.left.and.arrow.down.right", action: open)
+            if !store.displays.isEmpty { showOnTV }
         }
         #if os(iOS)
         .overlay(alignment: .bottomLeading) { noticeLabel }
@@ -68,6 +71,7 @@ struct MessageImageThumbnail: View {
                             .disabled(!zoom.isShowing || zoom.isAtMaximum)
                             .accessibilityIdentifier("image-zoom-in")
                     }
+                    if !store.displays.isEmpty { ToolbarItem(placement: .primaryAction) { showOnTV } }
                     if let fullFile {
                         ToolbarItem(placement: .primaryAction) {
                             ShareLink(item: fullFile) { Label("Share", systemImage: "square.and.arrow.up") }
@@ -77,9 +81,22 @@ struct MessageImageThumbnail: View {
                         }
                     }
                 }
+                .showsOnTV($tvFull)
             }
         }
         #endif
+        .showsOnTV($tv)
+    }
+
+    private var showOnTV: some View {
+        Button("Show on TV", systemImage: "tv") {
+            let request = ShowOnTVRequest(rootId: rootId, items: [.image(url)])
+            #if os(iOS)
+            // A sheet can only come from the screen in front.
+            if showFull { tvFull = request; return }
+            #endif
+            tv = request
+        }
     }
 
     #if os(iOS)

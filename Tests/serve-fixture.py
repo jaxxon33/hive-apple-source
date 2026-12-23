@@ -97,6 +97,11 @@ settle_events = [dict(id=f"post-{i}", label="Codex", createdAt=now,
 
 chat_fixture = bool(os.getenv("HIVE_FIXTURE_CHAT"))
 desktop_fixture = bool(os.getenv("HIVE_FIXTURE_DESKTOP"))
+displays_fixture = bool(os.getenv("HIVE_FIXTURE_DISPLAYS"))
+if displays_fixture:
+    content = "The [status board](https://status.example/wall) and the [plan](https://plan.example/) are up."
+displays = [dict(id="bridge-lounge", name="Lounge TV", canPower=True, canEdit=False, state="offline", detail="Off", showing=None),
+            dict(id="kitchen", name="Kitchen tablet", canPower=False, canEdit=True, state="ready", detail="Ready", showing=None)]
 chat_owner = f"{20:064x}"
 chat_events = [dict(id=f"chat-{i}", pubkey=f"{20+i:064x}", label=label, createdAt=now, content=text, mentionsOwner=i != 0)
                for i, (label, text) in enumerate([
@@ -151,6 +156,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global settled, archived_woken, snoozed, fail_next_snooze
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        if displays_fixture and self.path.startswith("/api/displays/"):
+            _, _, _, wanted, action = self.path.split("/")
+            display = next(d for d in displays if d["id"] == wanted)
+            status, data = 200, dict(ok=True)
+            if body.get("url") == "https://refused.example":
+                status, data = 409, dict(error=display["name"] + " isn't connected.")
+            elif action == "show":
+                title = urlparse(body["url"]).hostname
+                display.update(state="unconfirmed", detail=f"Unconfirmed: {title} was sent, but can't report back", showing=dict(kind="link", title=title, since=now))
+            else:
+                display.update(state="offline" if action == "off" else "ready", detail="Off" if action == "off" else "Ready", showing=None)
+            self.send_response(status); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(json.dumps(data).encode()); return
         if tools_fixture and self.path == "/api/auth/device":
             data = dict(userCode="TESTCODE", deviceCode="fixture-device", expiresAt=now) if body.get("action") == "start" else (dict(status="pending") if os.getenv("HIVE_FIXTURE_PAIRING_PENDING") else dict(status="approved", token="public-tools-fixture-token", scope="triage", label="Fixture device"))
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(json.dumps(data).encode()); return
@@ -472,6 +489,8 @@ class Handler(BaseHTTPRequestHandler):
                 dict(id="health", name="Worker health check", host="worker", schedule="Every minute", controllable=True, enabled=True, result="failed", lastRunAt=now, nextRunAt=now, error=None),
                 dict(id="stills", name="Scheduled snapshots", host="camera-host", schedule="Daily at 09:00 (UTC)", controllable=True, enabled=False, result="ok", lastRunAt=now, nextRunAt=None, error=None),
                 dict(id="disk", name="Build host disk check", host="build-host", schedule="Every 5 minutes", controllable=True, enabled=None, result="unknown", lastRunAt=None, nextRunAt=None, error="Host is unavailable")])
+        elif self.path == "/api/displays" and displays_fixture:
+            data = dict(displays=displays, addUrl="https://hive.example/tv")
         elif self.path == "/api/desktop" and desktop_fixture:
             data = dict(enabled=True, state="agent", holder="Cursor", epoch="epoch-1", gen=4,
                         persist_ok=False, uncontained=True, egress_ok=False, frame_capture="failed",

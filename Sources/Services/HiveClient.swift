@@ -102,6 +102,8 @@ struct PairingPoll: Decodable {
 
 struct DeviceStatus: Decodable {
     let paired: Bool
+    /// This device's id in the owner's list; older servers leave it out.
+    let id: String?
     let scope: String?
     let label: String?
 }
@@ -402,6 +404,22 @@ struct HiveClient {
     func desktopStop() async throws -> Desktop.ActionReply {
         let (status, _, data) = try await exchange(request("/api/desktop/stop", method: "POST", body: [:]))
         return Desktop.parseAction(http: status, data: data)
+    }
+
+    /// Nil when the server could not be read, so the last list stays.
+    func displays() async -> (access: DisplayAccess, list: DisplayList)? {
+        guard let (status, _, data) = try? await exchange(request("/api/displays")) else { return nil }
+        return Displays.interpret(status: status, data: data)
+    }
+
+    /// `show`, `stop` or `off`, with the device token.
+    func displayAct(_ id: String, action: String, body: [String: String] = [:]) async throws {
+        _ = try await send(request("/api/displays/\(Self.displayID(id))/\(action)", method: "POST", body: body), as: Ignored.self)
+    }
+
+    static func displayID(_ id: String) throws -> String {
+        guard id.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil else { throw APIError(status: 0, message: "Unknown display.") }
+        return id
     }
     #endif
 }
