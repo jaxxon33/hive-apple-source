@@ -321,7 +321,8 @@ struct ProjectCarouselView: View {
 
     @ViewBuilder private func tvs(titled: Bool) -> some View {
         #if HIVE2
-        if !store.displays.isEmpty {
+        // Also before this device is allowed: that screen is where you allow it.
+        if store.displayAccess != .none {
             let showing = store.displays.contains { $0.showing != nil }
             Button { path.append(.displays) } label: {
                 HStack(spacing: 8) {
