@@ -24,6 +24,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources/Hive2/tvOS
+      - path: Resources/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2tv
@@ -57,6 +58,7 @@ targets:
       - path: Sources
       - path: Resources/Hive2/iOS
       - path: Resources/Hive2/Sounds
+      - path: Resources/PrivacyInfo.xcprivacy
     # Registers hive2:// so the Needs-you widget can open a thread, another app can open a new thread
     # (hive2://new-thread?channel=general&agent=<handle>), and the CarPlay scene. Xcode merges this with the generated keys.
     info:
@@ -114,6 +116,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources/Hive2/iOS
+      - path: Resources/PrivacyInfo.xcprivacy
     dependencies:
       - package: P256K
     info:
@@ -157,6 +160,7 @@ targets:
       - path: Resources/Hive2/Sounds
       # The commit stamp, so scripts/verify-watch.sh can prove what was built.
       - path: Sources/App/BuildInfo.swift
+      - path: Resources/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.watchkitapp
@@ -197,6 +201,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources/Hive2/macOS
+      - path: Resources/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac
@@ -225,6 +230,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources/Hive2/macOS
+      - path: Resources/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.uitesthost
@@ -358,6 +364,7 @@ targets:
       - path: Sources/Signing/RelayPublisher.swift
       - path: Sources/App/AppIdentity.swift
       - path: Sources/App/BuildInfo.swift
+      - path: Resources/PrivacyInfo.xcprivacy
     dependencies:
       - package: P256K
     info:
@@ -385,6 +392,7 @@ targets:
       - path: Sources/WatchBridge/NeedsYouWidget.swift
       - path: Sources/WatchBridge/WatchProtocol.swift
       - path: Sources/Models/Triage.swift
+      - path: Resources/PrivacyInfo.xcprivacy
     info:
       path: Widget/Pad/Info.plist
       properties: {"CFBundleDisplayName": "Hive 2", "NSExtension": {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"}, "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
@@ -419,6 +427,7 @@ targets:
       - path: Sources/Signing/RelayPublisher.swift
       - path: Sources/App/AppIdentity.swift
       - path: Sources/App/BuildInfo.swift
+      - path: Resources/PrivacyInfo.xcprivacy
     dependencies:
       - package: P256K
     info:
@@ -441,7 +450,7 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "17.0"
-    sources: [Sources/Services/ServerAddress.swift, Tests/ShareTestHost.swift, Sources/Sharing/ShareStorage.swift, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift]
+    sources: [Sources/Services/ServerAddress.swift, Tests/ShareTestHost.swift, Sources/Sharing/ShareStorage.swift, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift, Resources/PrivacyInfo.xcprivacy]
     dependencies:
       - package: P256K
       - target: Hive2SharePad
