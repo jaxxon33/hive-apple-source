@@ -57,6 +57,7 @@ Hive isn't directed at children under 13.
 
 ## Changes and contact
 
-Changes to this policy are published in this repository. For questions, open
-an issue at https://github.com/jaxxon33/hive-apple-source/issues. For security
-reports, use **Security → Report a vulnerability** in that repository.
+Changes to this policy are published in this repository. For questions, email
+paul@x.net.au or open an issue at
+https://github.com/jaxxon33/hive-apple-source/issues. For security reports,
+use **Security → Report a vulnerability** in that repository.

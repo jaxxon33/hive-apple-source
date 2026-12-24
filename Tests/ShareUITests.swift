@@ -69,7 +69,7 @@ final class ShareUITests: XCTestCase {
     }
 
     private func openHive(_ app: XCUIApplication, expecting note: XCUIElement) {
-        let hive = app.cells["Hive 2"].firstMatch
+        let hive = app.cells["Hive"].firstMatch
         if !hive.waitForExistence(timeout: 3) {
             let more = app.cells["More"].firstMatch
             if more.exists { more.tap() }

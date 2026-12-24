@@ -3416,7 +3416,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 3H4XLSNGXX;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Hive 2";
+				INFOPLIST_KEY_CFBundleDisplayName = Hive;
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = au.net.x.hive2pad;
 				MARKETING_VERSION = 0.1.0;
@@ -3441,7 +3441,7 @@
 				DEVELOPMENT_TEAM = 3H4XLSNGXX;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Hive 2";
+				INFOPLIST_KEY_CFBundleDisplayName = Hive;
 				INFOPLIST_KEY_HiveSharedKeychainGroup = "$(AppIdentifierPrefix)au.net.x.hive2mac";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -3466,7 +3466,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 3H4XLSNGXX;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Hive 2";
+				INFOPLIST_KEY_CFBundleDisplayName = Hive;
 				INFOPLIST_KEY_HiveSharedKeychainGroup = "$(AppIdentifierPrefix)au.net.x.hive2pad";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -3489,7 +3489,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 3H4XLSNGXX;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Hive 2";
+				INFOPLIST_KEY_CFBundleDisplayName = Hive;
 				INFOPLIST_KEY_HiveSharedKeychainGroup = "$(AppIdentifierPrefix)au.net.x.hive2pad";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -3531,7 +3531,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 3H4XLSNGXX;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Hive 2";
+				INFOPLIST_KEY_CFBundleDisplayName = Hive;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -3688,7 +3688,7 @@
 				DEVELOPMENT_TEAM = 3H4XLSNGXX;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Resources/Hive2/iOS-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Hive 2";
+				INFOPLIST_KEY_CFBundleDisplayName = Hive;
 				INFOPLIST_KEY_HiveSharedKeychainGroup = "$(AppIdentifierPrefix)au.net.x.hive2pad";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Take a photo to attach to a message.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Approve signing a message with your Hive identity.";
@@ -3867,7 +3867,7 @@
 				DEVELOPMENT_TEAM = 3H4XLSNGXX;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Resources/Hive2/iOS-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Hive 2";
+				INFOPLIST_KEY_CFBundleDisplayName = Hive;
 				INFOPLIST_KEY_HiveSharedKeychainGroup = "$(AppIdentifierPrefix)au.net.x.hive2pad";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Take a photo to attach to a message.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Approve signing a message with your Hive identity.";
@@ -4004,7 +4004,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 3H4XLSNGXX;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Hive 2";
+				INFOPLIST_KEY_CFBundleDisplayName = Hive;
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = au.net.x.hive2pad;
 				MARKETING_VERSION = 0.1.0;
@@ -4027,7 +4027,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 3H4XLSNGXX;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Hive 2";
+				INFOPLIST_KEY_CFBundleDisplayName = Hive;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -4166,7 +4166,7 @@
 				DEVELOPMENT_TEAM = 3H4XLSNGXX;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Hive 2";
+				INFOPLIST_KEY_CFBundleDisplayName = Hive;
 				INFOPLIST_KEY_HiveSharedKeychainGroup = "$(AppIdentifierPrefix)au.net.x.hive2mac";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				LD_RUNPATH_SEARCH_PATHS = (

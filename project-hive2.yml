@@ -37,7 +37,7 @@ targets:
         DEVELOPMENT_TEAM: 3H4XLSNGXX
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
@@ -97,7 +97,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Resources/Hive2Pad.entitlements
         INFOPLIST_KEY_HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2pad"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_NSFaceIDUsageDescription: "Approve signing a message with your Hive identity."
@@ -172,7 +172,7 @@ targets:
         DEVELOPMENT_TEAM: 3H4XLSNGXX
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive"
         INFOPLIST_KEY_WKApplication: YES
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: au.net.x.hive2pad
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -216,7 +216,7 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         INFOPLIST_KEY_HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2mac"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
@@ -369,7 +369,7 @@ targets:
       - package: P256K
     info:
       path: ShareExtension/Pad/Info.plist
-      properties: {"CFBundleDisplayName": "Hive 2", "HiveSharedKeychainGroup": "$(AppIdentifierPrefix)au.net.x.hive2pad", "NSExtension": {"NSExtensionAttributes": {"NSExtensionActivationRule": {"NSExtensionActivationSupportsText": true, "NSExtensionActivationSupportsWebURLWithMaxCount": 1}}, "NSExtensionPointIdentifier": "com.apple.share-services", "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController"}, "NSFaceIDUsageDescription": "Approve signing your shared link with your Hive identity.", "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
+      properties: {"CFBundleDisplayName": "Hive", "HiveSharedKeychainGroup": "$(AppIdentifierPrefix)au.net.x.hive2pad", "NSExtension": {"NSExtensionAttributes": {"NSExtensionActivationRule": {"NSExtensionActivationSupportsText": true, "NSExtensionActivationSupportsWebURLWithMaxCount": 1}}, "NSExtensionPointIdentifier": "com.apple.share-services", "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController"}, "NSFaceIDUsageDescription": "Approve signing your shared link with your Hive identity.", "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.share
@@ -395,7 +395,7 @@ targets:
       - path: Resources/PrivacyInfo.xcprivacy
     info:
       path: Widget/Pad/Info.plist
-      properties: {"CFBundleDisplayName": "Hive 2", "NSExtension": {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"}, "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
+      properties: {"CFBundleDisplayName": "Hive", "NSExtension": {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"}, "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.widget
@@ -432,7 +432,7 @@ targets:
       - package: P256K
     info:
       path: ShareExtension/Mac/Info.plist
-      properties: {"CFBundleDisplayName": "Hive 2", "HiveSharedKeychainGroup": "$(AppIdentifierPrefix)au.net.x.hive2mac", "NSExtension": {"NSExtensionAttributes": {"NSExtensionActivationRule": {"NSExtensionActivationSupportsText": true, "NSExtensionActivationSupportsWebURLWithMaxCount": 1}}, "NSExtensionPointIdentifier": "com.apple.share-services", "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController"}, "NSFaceIDUsageDescription": "Approve signing your shared link with your Hive identity.", "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
+      properties: {"CFBundleDisplayName": "Hive", "HiveSharedKeychainGroup": "$(AppIdentifierPrefix)au.net.x.hive2mac", "NSExtension": {"NSExtensionAttributes": {"NSExtensionActivationRule": {"NSExtensionActivationSupportsText": true, "NSExtensionActivationSupportsWebURLWithMaxCount": 1}}, "NSExtensionPointIdentifier": "com.apple.share-services", "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController"}, "NSFaceIDUsageDescription": "Approve signing your shared link with your Hive identity.", "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.share
@@ -459,7 +459,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad
         DEVELOPMENT_TEAM: 3H4XLSNGXX
-        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive"
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
         INFOPLIST_KEY_HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2pad"
