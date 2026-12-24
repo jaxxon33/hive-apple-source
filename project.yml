@@ -15,6 +15,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources/tvOS
+      - path: Resources/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hivetv
@@ -38,6 +39,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources/iOS
+      - path: Resources/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hivepad

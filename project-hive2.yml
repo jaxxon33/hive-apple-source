@@ -24,6 +24,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources/Hive2/tvOS
+      - path: Resources/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2tv
@@ -36,7 +37,7 @@ targets:
         DEVELOPMENT_TEAM: 3H4XLSNGXX
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
@@ -57,6 +58,7 @@ targets:
       - path: Sources
       - path: Resources/Hive2/iOS
       - path: Resources/Hive2/Sounds
+      - path: Resources/PrivacyInfo.xcprivacy
     # Registers hive2:// so the Needs-you widget can open a thread, another app can open a new thread
     # (hive2://new-thread?channel=general&agent=<handle>), and the CarPlay scene. Xcode merges this with the generated keys.
     info:
@@ -95,7 +97,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Resources/Hive2Pad.entitlements
         INFOPLIST_KEY_HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2pad"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_NSFaceIDUsageDescription: "Approve signing a message with your Hive identity."
@@ -114,6 +116,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources/Hive2/iOS
+      - path: Resources/PrivacyInfo.xcprivacy
     dependencies:
       - package: P256K
     info:
@@ -157,6 +160,7 @@ targets:
       - path: Resources/Hive2/Sounds
       # The commit stamp, so scripts/verify-watch.sh can prove what was built.
       - path: Sources/App/BuildInfo.swift
+      - path: Resources/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.watchkitapp
@@ -168,7 +172,7 @@ targets:
         DEVELOPMENT_TEAM: 3H4XLSNGXX
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive"
         INFOPLIST_KEY_WKApplication: YES
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: au.net.x.hive2pad
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -197,6 +201,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources/Hive2/macOS
+      - path: Resources/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac
@@ -211,7 +216,7 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         INFOPLIST_KEY_HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2mac"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
@@ -225,6 +230,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources/Hive2/macOS
+      - path: Resources/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.uitesthost
@@ -358,11 +364,12 @@ targets:
       - path: Sources/Signing/RelayPublisher.swift
       - path: Sources/App/AppIdentity.swift
       - path: Sources/App/BuildInfo.swift
+      - path: Resources/PrivacyInfo.xcprivacy
     dependencies:
       - package: P256K
     info:
       path: ShareExtension/Pad/Info.plist
-      properties: {"CFBundleDisplayName": "Hive 2", "HiveSharedKeychainGroup": "$(AppIdentifierPrefix)au.net.x.hive2pad", "NSExtension": {"NSExtensionAttributes": {"NSExtensionActivationRule": {"NSExtensionActivationSupportsText": true, "NSExtensionActivationSupportsWebURLWithMaxCount": 1}}, "NSExtensionPointIdentifier": "com.apple.share-services", "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController"}, "NSFaceIDUsageDescription": "Approve signing your shared link with your Hive identity.", "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
+      properties: {"CFBundleDisplayName": "Hive", "HiveSharedKeychainGroup": "$(AppIdentifierPrefix)au.net.x.hive2pad", "NSExtension": {"NSExtensionAttributes": {"NSExtensionActivationRule": {"NSExtensionActivationSupportsText": true, "NSExtensionActivationSupportsWebURLWithMaxCount": 1}}, "NSExtensionPointIdentifier": "com.apple.share-services", "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController"}, "NSFaceIDUsageDescription": "Approve signing your shared link with your Hive identity.", "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.share
@@ -385,9 +392,10 @@ targets:
       - path: Sources/WatchBridge/NeedsYouWidget.swift
       - path: Sources/WatchBridge/WatchProtocol.swift
       - path: Sources/Models/Triage.swift
+      - path: Resources/PrivacyInfo.xcprivacy
     info:
       path: Widget/Pad/Info.plist
-      properties: {"CFBundleDisplayName": "Hive 2", "NSExtension": {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"}, "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
+      properties: {"CFBundleDisplayName": "Hive", "NSExtension": {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"}, "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad.widget
@@ -419,11 +427,12 @@ targets:
       - path: Sources/Signing/RelayPublisher.swift
       - path: Sources/App/AppIdentity.swift
       - path: Sources/App/BuildInfo.swift
+      - path: Resources/PrivacyInfo.xcprivacy
     dependencies:
       - package: P256K
     info:
       path: ShareExtension/Mac/Info.plist
-      properties: {"CFBundleDisplayName": "Hive 2", "HiveSharedKeychainGroup": "$(AppIdentifierPrefix)au.net.x.hive2mac", "NSExtension": {"NSExtensionAttributes": {"NSExtensionActivationRule": {"NSExtensionActivationSupportsText": true, "NSExtensionActivationSupportsWebURLWithMaxCount": 1}}, "NSExtensionPointIdentifier": "com.apple.share-services", "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController"}, "NSFaceIDUsageDescription": "Approve signing your shared link with your Hive identity.", "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
+      properties: {"CFBundleDisplayName": "Hive", "HiveSharedKeychainGroup": "$(AppIdentifierPrefix)au.net.x.hive2mac", "NSExtension": {"NSExtensionAttributes": {"NSExtensionActivationRule": {"NSExtensionActivationSupportsText": true, "NSExtensionActivationSupportsWebURLWithMaxCount": 1}}, "NSExtensionPointIdentifier": "com.apple.share-services", "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController"}, "NSFaceIDUsageDescription": "Approve signing your shared link with your Hive identity.", "CFBundleShortVersionString": "$(MARKETING_VERSION)", "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)"}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2mac.share
@@ -441,7 +450,7 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "17.0"
-    sources: [Sources/Services/ServerAddress.swift, Tests/ShareTestHost.swift, Sources/Sharing/ShareStorage.swift, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift]
+    sources: [Sources/Services/ServerAddress.swift, Tests/ShareTestHost.swift, Sources/Sharing/ShareStorage.swift, Sources/Signing/NostrSigning.swift, Sources/Signing/RelayPublisher.swift, Resources/PrivacyInfo.xcprivacy]
     dependencies:
       - package: P256K
       - target: Hive2SharePad
@@ -450,7 +459,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.net.x.hive2pad
         DEVELOPMENT_TEAM: 3H4XLSNGXX
-        INFOPLIST_KEY_CFBundleDisplayName: "Hive 2"
+        INFOPLIST_KEY_CFBundleDisplayName: "Hive"
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HIVE2"
         INFOPLIST_KEY_HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2pad"
