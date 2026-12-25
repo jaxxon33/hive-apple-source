@@ -41,6 +41,17 @@ final class QuotaTests: XCTestCase {
         UsageProvider(id: id, label: id, status: "ok", scope: "", note: "", metrics: metrics)
     }
 
+    func testExhaustedWarningExpiresWithItsOwnWindow() {
+        let ending = metric(used: 100, elapsed: 1)
+        let quota = provider("test", [ending])
+        let before = now.addingTimeInterval(-1)
+        XCTAssertTrue(quota.exhausted(at: before))
+        XCTAssertEqual(ending.resetCountdown(at: before), "<1m")
+        XCTAssertFalse(quota.exhausted(at: now))
+        XCTAssertEqual(ending.resetCountdown(at: now), "Reset due")
+        XCTAssertTrue(provider("test", [ending, window("Weekly", 100, nil)]).exhausted(at: now))
+    }
+
     func testHomeHeadlineIsTheLongestMeteredWindow() {
         let claude = provider("claude-code", [window("5h window", 16, 18_000), window("Weekly", 61, 604_800), window("Weekly · Opus", 70, 604_800)])
         XCTAssertEqual(claude.headline?.label, "Weekly")

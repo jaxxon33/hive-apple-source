@@ -76,7 +76,8 @@ struct QuotaListView: View {
                 Text("Quotas unavailable").hiveFont(.caption).foregroundStyle(.secondary)
             }
         }
-        .sheet(item: $selectedProvider) { provider in
+        .sheet(item: $selectedProvider) { selected in
+            let provider = store.usage?.providers.first { $0.id == selected.id } ?? selected
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
@@ -85,7 +86,11 @@ struct QuotaListView: View {
                         Button("Close") { selectedProvider = nil }
                     }
                     Text(provider.scope).foregroundStyle(.secondary)
-                    if provider.exhausted { Text("Quota exhausted").foregroundStyle(.red) }
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        if provider.exhausted(at: context.date) {
+                            Text("Quota exhausted").foregroundStyle(.red)
+                        }
+                    }
                     ForEach(Array(provider.metrics.enumerated()), id: \.offset) { _, metric in
                         QuotaMetricView(metric: metric)
                     }
