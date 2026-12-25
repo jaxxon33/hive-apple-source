@@ -6,7 +6,7 @@ enum TVPostingError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notEnabled: return "Enable posting from this TV in Settings, then approve it on your phone."
-        case .notApproved: return "Approve this TV’s posting key in Hive 2 Settings on your phone."
+        case .notApproved: return "Approve this TV’s posting key in Hive Settings on your phone."
         case .notMember: return "This TV has no posting access to this project. Finish project access on your phone."
         }
     }

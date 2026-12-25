@@ -3692,6 +3692,7 @@
 				INFOPLIST_KEY_HiveSharedKeychainGroup = "$(AppIdentifierPrefix)au.net.x.hive2pad";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Take a photo to attach to a message.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Approve signing a message with your Hive identity.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to a Hive server on your local network.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Hear what needs you and dictate replies by voice. Audio is only used while a voice conversation is open.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save photos from posts to your library.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Turn your spoken commands and replies into text for Hive.";
@@ -3871,6 +3872,7 @@
 				INFOPLIST_KEY_HiveSharedKeychainGroup = "$(AppIdentifierPrefix)au.net.x.hive2pad";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Take a photo to attach to a message.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Approve signing a message with your Hive identity.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to a Hive server on your local network.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Hear what needs you and dictate replies by voice. Audio is only used while a voice conversation is open.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save photos from posts to your library.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Turn your spoken commands and replies into text for Hive.";

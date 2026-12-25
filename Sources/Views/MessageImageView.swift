@@ -118,7 +118,7 @@ struct MessageImageThumbnail: View {
         do {
             let bytes = try await store.client.image(rootId: rootId, url: url, thumbnail: false)
             guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else {
-                notice = "Allow Hive 2 to add photos in Settings."
+                notice = "Allow Hive to add photos in Settings."
                 return
             }
             try await PHPhotoLibrary.shared().performChanges {

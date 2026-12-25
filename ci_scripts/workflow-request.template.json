@@ -2,8 +2,8 @@
   "data": {
     "type": "ciWorkflows",
     "attributes": {
-      "name": "Main - Internal TestFlight",
-      "description": "Hive 2 iOS/iPadOS archive on main; existing certificates preserved.",
+      "name": "Public TestFlight and App Store",
+      "description": "Hive iOS/iPadOS App Store and external TestFlight archive on main; existing certificates preserved.",
       "containerFilePath": "Hive2.xcodeproj",
       "clean": false,
       "isEnabled": false,
@@ -27,7 +27,7 @@
           "platform": "IOS",
           "scheme": "Hive2Pad",
           "isRequiredToPass": true,
-          "buildDistributionAudience": "INTERNAL_ONLY"
+          "buildDistributionAudience": "APP_STORE_ELIGIBLE"
         }
       ]
     },

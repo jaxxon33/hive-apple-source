@@ -168,6 +168,11 @@ struct SettingsView: View {
                 SigningSettingsView()
                 TVPosterManagementView()
                 DeviceManagementView()
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Privacy & support").hiveFont(.headline)
+                    Link("Privacy policy", destination: URL(string: "https://github.com/jaxxon33/hive-apple-source/blob/main/PRIVACY.md")!)
+                    Link("Support: paul@x.net.au", destination: URL(string: "mailto:paul@x.net.au")!)
+                }
                 #elseif HIVE2 && os(tvOS)
                 FeedbackSettingsView()
                 TVPostingSettingsView()
@@ -180,7 +185,7 @@ struct SettingsView: View {
         #if os(macOS)
         return "Approve and revoke devices under Paired devices below."
         #else
-        return "Approve and revoke access in Hive 2 Settings on your iPhone, iPad or Mac."
+        return "Approve and revoke access in Hive Settings on your iPhone, iPad or Mac."
         #endif
     }
 
@@ -188,7 +193,7 @@ struct SettingsView: View {
         #if os(macOS)
         return "Enter this code under Paired devices below to approve access."
         #else
-        return "Enter this code in Hive 2 Settings on your iPhone, iPad or Mac to approve access."
+        return "Enter this code in Hive Settings on your iPhone, iPad or Mac to approve access."
         #endif
     }
 

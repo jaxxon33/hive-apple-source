@@ -64,6 +64,9 @@ targets:
     info:
       path: Resources/Hive2/iOS-Info.plist
       properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: au.net.x.hive2pad
             CFBundleURLSchemes: [hive2]
@@ -105,6 +108,7 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: "Take a photo to attach to a message."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Hear what needs you and dictate replies by voice. Audio is only used while a voice conversation is open."
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Turn your spoken commands and replies into text for Hive."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Connect to a Hive server on your local network."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
   # Physical first-owner acceptance uses its own app/container/keychain.
@@ -123,6 +127,9 @@ targets:
       path: Resources/Hive2/SetupTest-Info.plist
       properties:
         CFBundleDisplayName: "Hive Setup Test"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: "Connect to the separate Hive setup test server on your local network."
         HiveSharedKeychainGroup: "$(AppIdentifierPrefix)au.net.x.hive2pad.setuptest"
         NSFaceIDUsageDescription: "Approve signing with this separate Hive test identity."

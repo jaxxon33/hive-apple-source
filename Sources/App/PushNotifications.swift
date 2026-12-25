@@ -264,7 +264,7 @@ struct NotificationSettingsView: View {
         if !enabled { return "Off. You won’t be told when a new reply needs you." }
         switch push.authorization {
         case .authorized, .provisional, .ephemeral: return "Allowed. You’ll be told when a new reply needs you."
-        case .denied: return "Denied in iOS. Open Settings › Notifications › Hive 2 and allow notifications."
+        case .denied: return "Denied in iOS. Open Settings › Notifications › Hive and allow notifications."
         default: return store.scope == nil ? "Connect to Buzz first; iOS will then ask for permission." : "iOS hasn’t asked yet."
         }
     }

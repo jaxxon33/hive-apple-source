@@ -1733,7 +1733,7 @@ private struct ActionPanel: View {
                 SuggestedSettlementButton(thread: thread, proposal: proposal, canSettle: canSettle)
             }
             #else
-            Text(AppIdentity.showsTelemetry ? "Accept it in Hive 2 on your phone or iPad." : "Accept it on your phone or desktop.")
+            Text(AppIdentity.showsTelemetry ? "Accept it in Hive on your phone or iPad." : "Accept it on your phone or desktop.")
                 .hiveFont(.caption2).foregroundStyle(.secondary)
             #endif
         }
