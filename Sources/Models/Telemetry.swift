@@ -62,7 +62,13 @@ struct UsageProvider: Decodable, Identifiable {
     }
 
     // A healthy short window must never hide an exhausted weekly bucket.
-    var exhausted: Bool { metrics.contains { $0.unit == "percent" && $0.value >= 100 } }
+    func exhausted(at now: Date) -> Bool {
+        metrics.contains { metric in
+            guard metric.unit == "percent", metric.value >= 100 else { return false }
+            guard let reset = metric.resetsAt.flatMap(Dates.parse) else { return true }
+            return reset > now
+        }
+    }
 }
 
 struct UsageMetric: Decodable {
@@ -120,8 +126,9 @@ struct UsageMetric: Decodable {
 
     func resetCountdown(at now: Date) -> String? {
         guard let reset = resetsAt.flatMap(Dates.parse) else { return nil }
-        let minutes = Int(max(0, reset.timeIntervalSince(now)) / 60)
-        if minutes == 0 { return "Reset due" }
+        guard reset > now else { return "Reset due" }
+        let minutes = Int(reset.timeIntervalSince(now) / 60)
+        if minutes == 0 { return "<1m" }
         if minutes >= 1440 { return "\(minutes / 1440)d \((minutes % 1440) / 60)h" }
         if minutes < 60 { return "\(minutes)m" }
         return "\(minutes / 60)h \(minutes % 60)m"
