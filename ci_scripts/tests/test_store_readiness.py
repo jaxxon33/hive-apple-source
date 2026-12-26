@@ -38,6 +38,12 @@ class StoreReadinessTests(unittest.TestCase):
             },
         )
 
+    def test_customer_setup_guide(self):
+        guide = (ROOT / "Sources/Signing/SelfHostingGuide.swift").read_text().lower()
+        for phrase in ("for testing", "this preview", "app store readiness", "before a public release", "beta"):
+            self.assertNotIn(phrase, guide)
+        self.assertNotIn("Xcode pairing", (ROOT / "Sources/Views/SettingsView.swift").read_text())
+
     def test_extensions_display_name_and_versions(self):
         for rel in (
             "ShareExtension/Pad/Info.plist",

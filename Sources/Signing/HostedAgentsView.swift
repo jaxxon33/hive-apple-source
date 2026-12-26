@@ -190,7 +190,6 @@ struct HostedAgentsView: View {
         let connection = store.connectionID
         Task {
             do {
-                try await ServerTrust.verify(client.baseURL)
                 let config = try await client.chatConfig()
                 let signer = AuthorizedSigner(owner: config.ownerPubkey, reason: "Manage your hosted Hive agents", server: client.baseURL)
                 guard connection == store.connectionID else { throw PublishFailure.refused("The server changed. Reopen this action.") }

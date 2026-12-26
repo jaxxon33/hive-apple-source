@@ -11,6 +11,7 @@ struct OwnerToolSession {
         try await ServerTrust.verify(client.baseURL)
         let request = try await signer.ownerRequest(endpoint: url.absoluteString, method: method, body: body)
         let (data, response) = try await HiveTransport.session.data(for: request)
+        ServerTrust.observe(response)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let message = (try? JSONDecoder().decode([String: String].self, from: data))?["error"]

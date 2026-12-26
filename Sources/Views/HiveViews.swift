@@ -80,7 +80,10 @@ struct RootView: View {
             FeedbackEngine.shared.viewingRootId = Self.viewingRootId(for: next)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { ThreadTrace.shared.record(.resume, Self.viewingRootId(for: path)) }
+            if phase == .active {
+                ServerTrust.invalidateCache()
+                ThreadTrace.shared.record(.resume, Self.viewingRootId(for: path))
+            }
             FeedbackEngine.shared.setForeground(Self.isFeedbackForeground(phase))
             #if HIVE2
             store.setActivityActive(Self.showsActivity(phase))
