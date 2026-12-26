@@ -558,13 +558,25 @@ struct ComposerView: View {
         do {
             let urls = try result.get()
             guard urls.count + attachmentTotal <= 8 else { throw PublishFailure.refused("Choose up to eight attachments.") }
+            let key = draftKey
             for url in urls {
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
-                let info = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-                guard info.isRegularFile == true, (info.fileSize ?? Int.max) <= AttachmentUpload.maxBytes else { throw PublishFailure.refused("Choose a file up to 50 MB.") }
-                let prepared = try AttachmentUpload.prepareFile(try Data(contentsOf: url))
-                staged.append(try StagedAttachmentStore.stage(draftKey: draftKey, name: url.lastPathComponent, bytes: prepared, type: StagedAttachmentStore.mediaType(for: prepared)))
+                let stagedItem = try await Task.detached(priority: .userInitiated) {
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    let info = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                    guard info.isRegularFile == true, (info.fileSize ?? Int.max) <= AttachmentUpload.maxBytes else {
+                        throw PublishFailure.refused("Choose a file up to 50 MB.")
+                    }
+                    let raw = try Data(contentsOf: url, options: .mappedIfSafe)
+                    let prepared = try AttachmentUpload.prepareFile(raw)
+                    return try StagedAttachmentStore.stage(
+                        draftKey: key,
+                        name: url.lastPathComponent,
+                        bytes: prepared,
+                        type: StagedAttachmentStore.mediaType(for: prepared)
+                    )
+                }.value
+                staged.append(stagedItem)
                 saveDraft()
             }
         } catch { self.error = error.localizedDescription }
@@ -576,10 +588,15 @@ struct ComposerView: View {
         defer { busy = false; preparing = false; photoItems = [] }
         do {
             guard items.count + attachmentTotal <= 8 else { throw PublishFailure.refused("Choose up to eight attachments.") }
+            let key = draftKey
             for item in items {
                 guard let original = try await item.loadTransferable(type: Data.self), original.count <= AttachmentUpload.maxBytes else { throw PublishFailure.refused("Choose a photo up to 50 MB.") }
-                let prepared = try AttachmentUpload.preparePhoto(original)
-                staged.append(try StagedAttachmentStore.stage(draftKey: draftKey, name: "Photo-\(attachmentTotal + 1).jpg", bytes: prepared, type: "image/jpeg"))
+                let photoName = "Photo-\(attachmentTotal + 1).jpg"
+                let stagedItem = try await Task.detached(priority: .userInitiated) {
+                    let prepared = try AttachmentUpload.preparePhoto(original)
+                    return try StagedAttachmentStore.stage(draftKey: key, name: photoName, bytes: prepared, type: "image/jpeg")
+                }.value
+                staged.append(stagedItem)
                 saveDraft()
             }
         } catch { self.error = error.localizedDescription }
@@ -593,8 +610,13 @@ struct ComposerView: View {
         do {
             guard attachmentTotal < 8 else { throw PublishFailure.refused("Choose up to eight attachments.") }
             guard original.count <= AttachmentUpload.maxBytes else { throw PublishFailure.refused("Choose a photo up to 50 MB.") }
-            let prepared = try AttachmentUpload.preparePhoto(original)
-            staged.append(try StagedAttachmentStore.stage(draftKey: draftKey, name: "Photo-\(attachmentTotal + 1).jpg", bytes: prepared, type: "image/jpeg"))
+            let key = draftKey
+            let photoName = "Photo-\(attachmentTotal + 1).jpg"
+            let stagedItem = try await Task.detached(priority: .userInitiated) {
+                let prepared = try AttachmentUpload.preparePhoto(original)
+                return try StagedAttachmentStore.stage(draftKey: key, name: photoName, bytes: prepared, type: "image/jpeg")
+            }.value
+            staged.append(stagedItem)
             saveDraft()
         } catch { self.error = error.localizedDescription }
     }
