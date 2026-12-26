@@ -107,6 +107,7 @@ struct SettingsView: View {
                                 try DeviceToken.clearChecked(for: server)
                                 let defaults = UserDefaults.standard
                                 for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("hive2.draft." + server.absoluteString + ".") || key.hasPrefix("hive2.tool." + server.absoluteString + ".") || key.hasPrefix("hive2.hosted.create." + server.absoluteString + ".") || key == "hive2.projectDraft." + server.absoluteString || key == SelfHosting.identityPreference(server) { defaults.removeObject(forKey: key) }
+                                ServerTrust.invalidateCache()
                                 try ServerBinding.writeShared(ServerTrust.key(server), ServerTrust.Pin(installation: current.installPubkey, owner: current.owner))
                                 defaults.set(!current.claimed, forKey: "hive2.setup.pending." + server.absoluteString)
                                 reviewedStatus = nil; reviewedServer = nil
@@ -201,7 +202,7 @@ struct SettingsView: View {
         switch store.scope {
         case "triage": return "Paired as \(store.deviceLabel ?? "this device"): view + settle/snooze."
         case "view": return "Paired as \(store.deviceLabel ?? "this device"): view only."
-        default: return "Buzz access: read-only. Connect to Buzz to enable settle and snooze. Xcode pairing allows app installation; it does not grant Buzz access."
+        default: return "Read-only access. Pair this device to enable settle and snooze."
         }
     }
 

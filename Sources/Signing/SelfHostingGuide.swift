@@ -13,7 +13,7 @@ enum SelfHostingGuide {
     static let text = #"""
 Run your own Hive server
 
-This build is distributed for testing before a public release. Obtain the versioned server bundle and SHA256SUMS from the hive-server releases; keep the release version with your backups.
+Download the versioned server bundle and SHA256SUMS from the hive-server releases. Keep the release version with your backups.
 
 1. Prepare your server
 
@@ -43,7 +43,7 @@ An already claimed server needs its owner's recovery key imported under Signing 
 
 4. Create an agent and check a real reply
 
-Open Agents on Apple, or Load agents and connections in Linux Settings. Add a new OpenAI-compatible provider connection using its API base URL, model ID and key if required. A key requires HTTPS. This preview does not promise compatibility with every provider or model. Keys go to your server, never to relay messages.
+Open Agents on Apple, or Load agents and connections in Linux Settings. Add a new OpenAI-compatible provider connection using its API base URL, model ID and key if required. A key requires HTTPS. Keys go to your server, never to relay messages.
 
 Enter the agent name, day-to-day instructions, provider connection and model. Review the processor destination and explicitly allow it to process the messages, instructions and attachments from projects you add the agent to. Create the agent. If the connection drops, Resume creation keeps the saved request ID and intent so it cannot create a duplicate.
 
@@ -66,8 +66,6 @@ Run ./backup.sh from its server directory. It creates an encrypted backup under 
 Restore only using the same server release and address, following restore.sh and GUIDE.md from that bundle. Before an upgrade, keep a recoverable backup and follow upgrade.sh's checks. Do not assume an old image can reverse a database migration. Losing both the owner recovery key and administrative server access can strand the installation.
 
 After this app pins a server identity, a rollback to a release without the public identity handshake is refused. Restore a compatible server release. For a legitimate replacement, review the changed installation and owner in Settings, keep a separate recovery key, and explicitly clear this device's saved access before trusting it. An older server without a handshake must use a separate HTTPS address; identity review cannot verify a missing handshake.
-
-Before a public release, the remaining checks include a fresh physical phone, real biometric/Keychain behavior, release signing, privacy/deletion/reporting, support and licensing. This preview is not App Store readiness approval.
 """#
 }
 #endif

@@ -13,9 +13,14 @@ if [ "${CI_BUNDLE_ID:-}" = au.net.x.hive2pad ]; then
             fi ;;
     esac
     plist="$CI_PRIMARY_REPOSITORY_PATH/Resources/Hive2/iOS-Info.plist"
-    if ! /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" "$plist" 2>/dev/null; then
-        /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$plist"
-    fi
+    python3 - "$plist" <<'PLIST'
+import plistlib
+import sys
+
+with open(sys.argv[1], "rb") as source:
+    if plistlib.load(source).get("ITSAppUsesNonExemptEncryption") is not False:
+        sys.exit("Expected ITSAppUsesNonExemptEncryption to be false in the checked-in iOS plist")
+PLIST
 fi
 python3 "$(dirname "$0")/stamp_build.py"
 python3 "$(dirname "$0")/trust_package_plugin.py"

@@ -18,6 +18,7 @@ struct OwnerServiceClient {
             // No cookies or device capabilities travel with owner-signed requests.
             request.httpShouldHandleCookies = false
             let (data, response) = try await HiveTransport.session.data(for: request)
+            ServerTrust.observe(response)
             return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
         } catch { await signer.release(); throw error }
     }

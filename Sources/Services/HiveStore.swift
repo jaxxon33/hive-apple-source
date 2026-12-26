@@ -30,6 +30,7 @@ final class HiveStore: ObservableObject {
     func selectServer(_ input: String) throws {
         let address = try ServerAddress.normalize(input)
         guard address != baseURLString else { return }
+        ServerTrust.invalidateCache()
         connectionGeneration = UUID()
         pollTask?.cancel(); pollTask = nil
         telemetryTask?.cancel(); telemetryTask = nil

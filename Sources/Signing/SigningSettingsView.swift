@@ -30,10 +30,10 @@ struct SigningSettingsView: View {
                 nsec = ""
                 Task {
                     do {
-                        try await ServerTrust.verify(client.baseURL)
                         let owner: String
                         do {
                             let status = try await SelfHosting.status(client.baseURL)
+                            if let pin = try ServerTrust.pin(client.baseURL) { try ServerTrust.compare(pin, status) }
                             guard let found = status.owner, status.claimed else { throw SigningError.wrongIdentity }
                             owner = found
                         } catch ServerTrust.Failure.unavailable(404) {
