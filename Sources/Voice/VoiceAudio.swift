@@ -348,11 +348,21 @@ final class VoiceListener {
             return .failed(error.localizedDescription)
         }
 
+        var routeChanged = false
+        let configObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: .main
+        ) { _ in
+            routeChanged = true
+        }
+        defer { NotificationCenter.default.removeObserver(configObserver) }
+
         var result = VoiceListenResult.silence
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))
             guard let endpointer else { break }
-            if finishRequested {
+            if routeChanged || finishRequested {
                 result = endpointer.text.isEmpty ? .silence : .heard(endpointer.text)
                 break
             }

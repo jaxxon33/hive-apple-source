@@ -416,21 +416,20 @@ final class PendingSendNudgeCenter {
         )
 
         var bgTask: UIBackgroundTaskIdentifier = .invalid
-        bgTask = UIApplication.shared.beginBackgroundTask(withName: "hive.pending-send-nudge") {
-            let expired = bgTask
-            bgTask = .invalid
-            if expired != .invalid {
-                UIApplication.shared.endBackgroundTask(expired)
-            }
-        }
-        UNUserNotificationCenter.current().add(request) { _ in
+        let finishBackgroundTask = {
             DispatchQueue.main.async {
-                let finished = bgTask
+                let task = bgTask
                 bgTask = .invalid
-                if finished != .invalid {
-                    UIApplication.shared.endBackgroundTask(finished)
+                if task != .invalid {
+                    UIApplication.shared.endBackgroundTask(task)
                 }
             }
+        }
+        bgTask = UIApplication.shared.beginBackgroundTask(withName: "hive.pending-send-nudge") {
+            finishBackgroundTask()
+        }
+        UNUserNotificationCenter.current().add(request) { _ in
+            finishBackgroundTask()
         }
     }
 
