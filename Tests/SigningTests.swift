@@ -601,3 +601,56 @@ private final class ReceiptProtocol: URLProtocol {
     }
     override func stopLoading() {}
 }
+
+private actor TrustFetchCount {
+    private(set) var count = 0
+    func fetch() async throws {
+        count += 1
+        try await Task.sleep(for: .milliseconds(10))
+    }
+}
+
+final class ServerTrustCacheTests: XCTestCase {
+    private let key = ServerTrustCache.Key(origin: "https://example.org", installation: "one", owner: "owner")
+
+    func testCoalescesConcurrentAndSequentialPolls() async throws {
+        let cache = ServerTrustCache(), counter = TrustFetchCount(), target = key
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<8 {
+                group.addTask { try await cache.verify(target) { try await counter.fetch() } }
+            }
+            try await group.waitForAll()
+        }
+        for _ in 0..<20 { try await cache.verify(key) { try await counter.fetch() } }
+        let calls = await counter.count
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testPinChangeInvalidationAndExpiry() async throws {
+        let cache = ServerTrustCache(ttl: .milliseconds(40)), counter = TrustFetchCount()
+        let replaced = ServerTrustCache.Key(origin: key.origin, installation: "two", owner: key.owner)
+        try await cache.verify(key) { try await counter.fetch() }
+        try await cache.verify(replaced) { try await counter.fetch() }
+        cache.invalidate()
+        try await cache.verify(replaced) { try await counter.fetch() }
+        try await Task.sleep(for: .milliseconds(60))
+        try await cache.verify(replaced) { try await counter.fetch() }
+        let calls = await counter.count
+        XCTAssertEqual(calls, 4)
+    }
+
+    func testFailuresAndInvalidatedFlightsDoNotPopulateCache() async throws {
+        let cache = ServerTrustCache(), counter = TrustFetchCount()
+        do {
+            try await cache.verify(key) { throw ServerTrust.Failure.unavailable(404) }
+            XCTFail("A missing setup endpoint must fail")
+        } catch ServerTrust.Failure.unavailable(404) {}
+        do {
+            try await cache.verify(key) { cache.invalidate() }
+            XCTFail("A result from before sign-out must fail")
+        } catch is CancellationError {}
+        try await cache.verify(key) { try await counter.fetch() }
+        let calls = await counter.count
+        XCTAssertEqual(calls, 1)
+    }
+}

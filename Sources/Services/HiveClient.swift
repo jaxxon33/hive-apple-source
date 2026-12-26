@@ -73,6 +73,7 @@ enum DeviceToken {
         #endif
     }
     static func clear(for server: URL? = ServerBinding.selected) {
+        ServerTrust.invalidateCache()
         #if HIVE2
         ScreenshotThumbnailCache.clear()
         #endif
@@ -134,6 +135,7 @@ struct HiveClient {
         try await ServerTrust.verify(baseURL)
         #endif
         let (data, response) = try await HiveTransport.session.data(for: request)
+        ServerTrust.observe(response)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let message = (try? JSONDecoder().decode([String: String].self, from: data))?["error"]
@@ -165,6 +167,7 @@ struct HiveClient {
         let session = thumbnail ? ScreenshotThumbnailCache.session : URLSession(configuration: .ephemeral, delegate: NoMediaRedirects(), delegateQueue: nil)
         defer { if !thumbnail { session.finishTasksAndInvalidate() } }
         let (bytes, response) = try await session.data(for: req)
+        ServerTrust.observe(response)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw APIError(status: status, message: "Screenshot unavailable") }
         guard response.mimeType?.lowercased().hasPrefix("image/") == true, bytes.count <= 32 * 1024 * 1024 else {
@@ -198,6 +201,7 @@ struct HiveClient {
         try await ServerTrust.verify(baseURL)
         let req = try request(drivePath("/api/triage/drive/poster", rootId: rootId, url: url))
         let (bytes, response) = try await HiveTransport.session.data(for: req)
+        ServerTrust.observe(response)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status), response.mimeType?.hasPrefix("image/") == true else {
             throw APIError(status: status, message: "No preview")
@@ -373,6 +377,7 @@ struct HiveClient {
     private func exchange(_ request: URLRequest) async throws -> (Int, [String: String], Data) {
         try await ServerTrust.verify(baseURL)
         let (data, response) = try await HiveTransport.session.data(for: request)
+        ServerTrust.observe(response)
         let http = response as? HTTPURLResponse
         var headers: [String: String] = [:]
         http?.allHeaderFields.forEach { key, value in

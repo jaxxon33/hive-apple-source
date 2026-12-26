@@ -13,7 +13,7 @@ struct TVPostingSettingsView: View {
             if let pubkey {
                 Text(pubkey).hiveFont(.caption, design: .monospaced)
                     .accessibilityIdentifier("tv-posting-pubkey")
-                Text("Scan this public key or enter it under TV posting in Hive 2 Settings on your phone. Approve it there before sending.")
+                Text("Scan this public key or enter it under TV posting in Hive Settings on your phone. Approve it there before sending.")
                     .hiveFont(.caption).foregroundStyle(.secondary)
                 if let image = PostingQR.image(pubkey) {
                     Image(uiImage: image).interpolation(.none).resizable().frame(width: 220, height: 220)

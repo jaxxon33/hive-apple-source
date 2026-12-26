@@ -69,7 +69,7 @@ struct JobsScreen: View {
                     }
                 }
                 #if os(tvOS)
-                Text("Use Hive 2 on your phone or computer to pause a job.").hiveFont(.caption)
+                Text("Use Hive on your phone or computer to pause a job.").hiveFont(.caption)
                 #endif
             }.padding(PlatformLayout.padding)
         }
