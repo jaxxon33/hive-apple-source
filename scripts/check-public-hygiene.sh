@@ -51,14 +51,14 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   MATCHES=$(git grep -lIE "$PATTERN" -- . \
     ':!scripts/check-public-hygiene.sh' \
     ':!scripts/test-public-hygiene.sh' \
-    ':!*.mp4' ':!*.png' ':!*.jpg' ':!*.jpeg' ':!*.webp' ':!*.icns')
+    ':!*.mp4' ':!*.png' ':!*.jpg' ':!*.jpeg' ':!*.webp' ':!*.icns' 2>/dev/null)
   STATUS=$?
 else
   MATCHES=$(grep -rlIE "$PATTERN" . \
     --exclude='check-public-hygiene.sh' \
     --exclude='test-public-hygiene.sh' \
     --exclude='*.mp4' --exclude='*.png' --exclude='*.jpg' \
-    --exclude='*.jpeg' --exclude='*.webp' --exclude='*.icns')
+    --exclude='*.jpeg' --exclude='*.webp' --exclude='*.icns' 2>/dev/null)
   STATUS=$?
 fi
 set -e

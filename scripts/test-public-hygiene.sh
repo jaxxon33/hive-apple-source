@@ -75,18 +75,51 @@ if HYGIENE_EXTRA_PATTERNS_FILE="$TMP/missing.patterns" "$CHECK" "$TMP/extra-case
   exit 1
 fi
 
-# 4c. Forced grep exit 2 (invalid regex in extra patterns file).
+# 4c. Forced scanner exit 2 (invalid regex alongside a private pattern) must fail
+#     closed AND suppress raw git-grep/grep diagnostics on both stdout and stderr.
+printf 'SYNTHETIC_PRIVATE_MARKER_99\n[invalid-regex\n' > "$TMP/bad.patterns"
+
+# Non-git directory (exercises grep)
 rm -rf "$TMP/clean-case"
 mkdir -p "$TMP/clean-case"
 printf 'hello world\n' > "$TMP/clean-case/ok.txt"
-printf '[invalid-regex\n' > "$TMP/bad.patterns"
 set +e
-HYGIENE_EXTRA_PATTERNS_FILE="$TMP/bad.patterns" "$CHECK" "$TMP/clean-case" >/dev/null 2>&1
+HYGIENE_EXTRA_PATTERNS_FILE="$TMP/bad.patterns" "$CHECK" "$TMP/clean-case" >"$TMP/grep.out" 2>"$TMP/grep.err"
 RC=$?
 set -e
 if [ "$RC" -lt 2 ]; then
-  echo "FAIL: scanner error exited $RC instead of failing closed (>= 2)" >&2
+  echo "FAIL: grep scanner error exited $RC instead of failing closed (>= 2)" >&2
   exit 1
 fi
+for stream in "$TMP/grep.out" "$TMP/grep.err"; do
+  if grep -Fq "SYNTHETIC_PRIVATE_MARKER_99" "$stream" || grep -Fq "[invalid-regex" "$stream"; then
+    echo "FAIL: grep scanner error leaked private pattern to $stream" >&2
+    exit 1
+  fi
+done
+
+# Git worktree (exercises git grep)
+rm -rf "$TMP/git-case"
+mkdir -p "$TMP/git-case"
+git -C "$TMP/git-case" init -q
+git -C "$TMP/git-case" config user.email "test@example.com"
+git -C "$TMP/git-case" config user.name "Test"
+printf 'hello world\n' > "$TMP/git-case/ok.txt"
+git -C "$TMP/git-case" add ok.txt
+git -C "$TMP/git-case" commit -q -m "init"
+set +e
+HYGIENE_EXTRA_PATTERNS_FILE="$TMP/bad.patterns" "$CHECK" "$TMP/git-case" >"$TMP/gitgrep.out" 2>"$TMP/gitgrep.err"
+RC=$?
+set -e
+if [ "$RC" -lt 2 ]; then
+  echo "FAIL: git grep scanner error exited $RC instead of failing closed (>= 2)" >&2
+  exit 1
+fi
+for stream in "$TMP/gitgrep.out" "$TMP/gitgrep.err"; do
+  if grep -Fq "SYNTHETIC_PRIVATE_MARKER_99" "$stream" || grep -Fq "[invalid-regex" "$stream"; then
+    echo "FAIL: git grep scanner error leaked private pattern to $stream" >&2
+    exit 1
+  fi
+done
 
 echo "test-public-hygiene: ALL PASSED"
