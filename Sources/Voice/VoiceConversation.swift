@@ -175,35 +175,60 @@ enum VoiceGrammar {
         case "repeat": return .repeatItem
         case "open": return .open
         case "reply": return .reply
-        case "settle": return .settle
         case "stop": return .stop
-        default:
-            let presets = presets(in: heard)
-            return presets.count > 1 ? nil : .snooze(presets.first)
+        // These commands change a thread immediately. A stray keyword in
+        // "don't settle" or "not tomorrow" must never be enough to act.
+        case "settle":
+            let request = withoutPlease(heard)
+            guard request.first == "settle" || request.first == "settled" else { return nil }
+            let target = request.dropFirst().joined(separator: " ")
+            let targets = ["", "it", "this", "that", "this one", "that one", "this thread", "that thread"]
+            return targets.contains(target) ? .settle : nil
+        case "snooze":
+            let request = withoutPlease(heard)
+            guard request.first == "snooze" else { return nil }
+            let choice = snoozeChoiceWords(request)
+            if choice.isEmpty { return .snooze(nil) }
+            guard let preset = preset(for: choice) else { return nil }
+            return .snooze(preset)
+        default: return nil
         }
+    }
+
+    private static func withoutPlease(_ words: [String]) -> [String] {
+        var request = words
+        if request.first == "please" { request.removeFirst() }
+        if request.last == "please" { request.removeLast() }
+        return request
     }
 
     /// The answer to "1 hour, tomorrow, or Monday?". Exactly one real preset, else nil.
     static func snoozePreset(_ text: String) -> SnoozePreset? {
         let heard = words(text)
         guard heard.count <= 5 else { return nil }
-        let found = presets(in: heard)
-        return found.count == 1 ? found[0] : nil
+        return preset(for: snoozeChoiceWords(withoutPlease(heard)))
     }
 
-    private static func presets(in words: [String]) -> [SnoozePreset] {
-        var found: [SnoozePreset] = []
-        for word in words {
-            let preset: SnoozePreset?
-            switch word {
-            case "hour", "hours", "1h": preset = .hour
-            case "tomorrow": preset = .tomorrow
-            case "monday": preset = .monday
-            default: preset = nil
-            }
-            if let preset, !found.contains(preset) { found.append(preset) }
+    private static func snoozeChoiceWords(_ request: [String]) -> [String] {
+        guard request.first == "snooze" else { return request }
+        var choice = Array(request.dropFirst())
+        if let target = choice.first, ["it", "this", "that"].contains(target) { choice.removeFirst() }
+        return choice
+    }
+
+    private static func preset(for words: [String]) -> SnoozePreset? {
+        var choice = words
+        if choice.first == "for" { choice.removeFirst() }
+        else if choice.first == "until" || choice.first == "till" {
+            choice.removeFirst()
+            guard choice == ["tomorrow"] || choice == ["monday"] else { return nil }
         }
-        return found
+        switch choice.joined(separator: " ") {
+        case "hour", "1h", "1 hour", "one hour", "an hour": return .hour
+        case "tomorrow": return .tomorrow
+        case "monday": return .monday
+        default: return nil
+        }
     }
 
     private static let confirmations: Set<String> = [

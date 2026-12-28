@@ -124,6 +124,38 @@ final class VoiceConversationTests: XCTestCase {
 
     // MARK: Settle and Snooze
 
+    func testUnclearCommandsNeverSettleOrSnooze() {
+        for text in ["don't settle", "not settled", "please do not snooze tomorrow", "snooze two hours", "snooze for half an hour"] {
+            var c = conversation()
+            var fx = c.handle(.start([item("a")]))
+            fx = say(text, &c, to: fx)
+            XCTAssertTrue(performs(fx).isEmpty, text)
+            XCTAssertEqual(listen(fx)?.mode, .command, text)
+        }
+    }
+
+    func testUnclearSnoozeChoicesLeaveTheThreadAlone() {
+        for text in ["not tomorrow", "cancel Monday", "two hours", "one hour or tomorrow"] {
+            var c = conversation()
+            var fx = c.handle(.start([item("a")]))
+            fx = say("snooze", &c, to: fx)
+            fx = say(text, &c, to: fx)
+            XCTAssertTrue(performs(fx).isEmpty, text)
+            XCTAssertEqual(listen(fx)?.mode, .command, text)
+        }
+    }
+
+    func testClearRequestsCanStillIncludePlease() {
+        XCTAssertEqual(VoiceGrammar.snoozePreset("snooze tomorrow"), .tomorrow)
+        XCTAssertEqual(VoiceGrammar.command("Please settle this one."), .settle)
+        XCTAssertEqual(VoiceGrammar.command("Snooze it until Monday, please."), .snooze(.monday))
+        var c = conversation()
+        var fx = c.handle(.start([item("a")]))
+        fx = say("snooze", &c, to: fx)
+        fx = say("for 1 hour please", &c, to: fx)
+        XCTAssertEqual(performs(fx).first?.action, .snooze(.hour))
+    }
+
     func testSettleAsksTheHostToPerformOnceAndMovesOnlyOnConfirmation() {
         var c = conversation()
         var fx = c.handle(.start([item("a"), item("b")]))
