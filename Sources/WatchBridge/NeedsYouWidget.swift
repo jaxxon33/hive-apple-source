@@ -46,6 +46,10 @@ struct NeedsYouStore {
 
 enum NeedsYouLink {
     static let scheme = "hive2"
+    /// Many apps only make https links tappable. Keep in step with Associated Domains in
+    /// Hive2Pad.entitlements and the site's apple-app-site-association file.
+    static let webHost = "x.net.au"
+    static let webPath = "/hive/thread/"
 
     /// Opens the app on a thread; the bare app URL when there is none.
     static func url(rootId: String?) -> URL {
@@ -57,11 +61,21 @@ enum NeedsYouLink {
         return parts.url ?? URL(string: "\(scheme)://home")!
     }
 
-    /// The thread a widget URL points at, or nil for any other URL.
+    /// The thread a `hive2://thread/<id>` or `https://x.net.au/hive/thread/<id>` link
+    /// points at, or nil for any other URL.
     static func rootId(from url: URL) -> String? {
+        if url.scheme?.lowercased() == "https" { return webRootId(from: url) }
         guard url.scheme == scheme, url.host == "thread" else { return nil }
         let id = String(url.path.dropFirst())
         return id.isEmpty ? nil : id
+    }
+
+    /// Web links come from anywhere, so only a full thread id counts.
+    private static func webRootId(from url: URL) -> String? {
+        guard url.host?.lowercased() == webHost, url.path.hasPrefix(webPath) else { return nil }
+        let id = url.path.dropFirst(webPath.count).lowercased()
+        guard id.utf8.count == 64, id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
+        return id
     }
 }
 

@@ -130,4 +130,23 @@ final class NeedsYouWidgetTests: XCTestCase {
         XCTAssertNil(NeedsYouLink.rootId(from: NeedsYouLink.url(rootId: nil)))
         XCTAssertNil(NeedsYouLink.rootId(from: try XCTUnwrap(URL(string: "https://example.com/thread/abc"))))
     }
+
+    func testWebLinks() throws {
+        let id = String(repeating: "0a", count: 32)
+        func root(_ link: String) throws -> String? { NeedsYouLink.rootId(from: try XCTUnwrap(URL(string: link))) }
+        XCTAssertEqual(try root("https://x.net.au/hive/thread/\(id)"), id)
+        XCTAssertEqual(try root("https://x.net.au/hive/thread/\(id)/"), id)
+        XCTAssertEqual(try root("https://x.net.au/hive/thread/\(id)?utm_source=chat#top"), id)
+        XCTAssertEqual(try root("HTTPS://X.NET.AU/hive/thread/\(id.uppercased())"), id)
+
+        XCTAssertNil(try root("https://x.net.au/hive"))
+        XCTAssertNil(try root("https://x.net.au/hive/thread/"))
+        XCTAssertNil(try root("https://x.net.au/hive/thread/\(id.dropLast())"))
+        XCTAssertNil(try root("https://x.net.au/hive/thread/\(id)0"))
+        XCTAssertNil(try root("https://x.net.au/hive/thread/\(id)/more"))
+        XCTAssertNil(try root("https://x.net.au/hive/thread/..%2F\(id.dropLast(3))"))
+        XCTAssertNil(try root("https://x.net.au.example.com/hive/thread/\(id)"))
+        XCTAssertNil(try root("https://example.com/hive/thread/\(id)"))
+        XCTAssertNil(try root("http://x.net.au/hive/thread/\(id)"))
+    }
 }

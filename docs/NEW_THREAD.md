@@ -17,8 +17,8 @@ hive2://new-thread?channel=general&agent=box-pro
 ```
 
 The scheme is `hive2` (not `hive`). The path and query are `new-thread`,
-`channel`, and `agent`. This is a custom scheme, so no associated domain is
-registered.
+`channel`, and `agent`. This is a custom scheme, so it needs no associated
+domain. Thread links also have an https form: see [THREAD_LINKS.md](THREAD_LINKS.md).
 
 ## What opens
 

@@ -50,6 +50,10 @@ from `main` for Internal TestFlight. See [XCODE_CLOUD.md](XCODE_CLOUD.md) for
 the maintainer workflow. The [Linux client](https://github.com/jaxxon33/hive-linux-oss)
 uses the same Hive server.
 
+## Link to a thread from another app
+
+`https://x.net.au/hive/thread/<rootId>` opens that thread in Hive 2 on iPhone and iPad, and a small "Open in Hive" page where the app is missing. `hive2://thread/<rootId>` still works. See [docs/THREAD_LINKS.md](docs/THREAD_LINKS.md).
+
 ## Open a new thread from another app
 
 Hive 2 on iPhone and iPad opens a new thread from `hive2://new-thread?channel=general&agent=Ada` (the handle is percent-encoded). The agent is tagged when that handle matches one member of the project. See [docs/NEW_THREAD.md](docs/NEW_THREAD.md).

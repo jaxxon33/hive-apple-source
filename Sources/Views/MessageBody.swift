@@ -28,6 +28,7 @@ private struct SelectableMessageText: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
+        view.delegate = context.coordinator
         view.isEditable = false
         view.isSelectable = true
         view.isScrollEnabled = false
@@ -38,10 +39,20 @@ private struct SelectableMessageText: UIViewRepresentable {
         return view
     }
 
-    final class Coordinator { var rendered: (AttributedString, CGFloat)? }
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var rendered: (AttributedString, CGFloat)?
+        var openURL: OpenURLAction?
+
+        /// UITextView opens links itself; thread links must go through Hive's own handler.
+        func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+            guard case .link(let url) = textItem.content, NeedsYouLink.rootId(from: url) != nil, let openURL else { return defaultAction }
+            return UIAction { _ in openURL(url) }
+        }
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func updateUIView(_ view: UITextView, context: Context) {
+        context.coordinator.openURL = context.environment.openURL
         // Redraws while scrolling must not rebuild unchanged text.
         if let rendered = context.coordinator.rendered, rendered.0 == text, rendered.1 == fontSize { return }
         context.coordinator.rendered = (text, fontSize)

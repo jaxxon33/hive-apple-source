@@ -124,6 +124,10 @@ quick_events = [
          content="Run the checks?\nChoices: Yes / No\nStatus: question", mentionsOwner=True,
          choices=dict(questions=[dict(prompt="Run the checks?", options=["Yes", "No"], multiple=False)], answered=False)),
 ]
+# Not in the triage list, like a thread settled long ago: only a link opens it.
+linked_root = "7" * 64
+linked_events = [dict(id="6" * 64, pubkey=f"{1:064x}", label="Other Agent 01", createdAt=now, mentionsOwner=False,
+                      content=f"Settled long ago.\n\n[Related thread](https://x.net.au/hive/thread/{quick_root})")]
 # Its own thread, so every option fits above the iPhone action panel without scrolling.
 multi_thread = dict(thread, rootId=multi_root, channelId="channel-1", channelName="channel-01",
                     rootSnippet="Multiple choice fixture", lastId=multi_ask, count=1)
@@ -429,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
                                       content=content, mentionsOwner=True, images=list(images) if image_fixture else [])], total=1, truncated=False)
             if tools_fixture and parse_qs(urlparse(self.path).query).get("root") == [quick_root]:
                 data = dict(ownerPubkey=quick_owner, events=quick_events, total=len(quick_events), truncated=False)
+            if tools_fixture and parse_qs(urlparse(self.path).query).get("root") == [linked_root]:
+                data = dict(ownerPubkey=quick_owner, events=linked_events, total=len(linked_events), truncated=False)
             if tools_fixture and parse_qs(urlparse(self.path).query).get("root") == [multi_root]:
                 data = dict(ownerPubkey=quick_owner, events=multi_events, total=len(multi_events), truncated=False)
         elif self.path.startswith("/api/triage"):

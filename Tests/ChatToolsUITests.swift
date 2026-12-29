@@ -149,6 +149,24 @@ final class ChatToolsUITests: XCTestCase {
         press(close, until: { !message.exists })
     }
 
+    /// The https form opens a thread that has left the list, and a thread link inside a
+    /// message stays in Hive instead of going to the browser.
+    func testWebLinkOpensAnUnlistedThreadAndLinksInsideStayInHive() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-baseURL", "http://127.0.0.1:18770"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 20))
+
+        app.open(try XCTUnwrap(URL(string: "https://x.net.au/hive/thread/" + String(repeating: "7", count: 64))))
+        let link = app.links["Related thread"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 15), app.debugDescription)
+
+        let yes = app.buttons["quick-reply-yes-" + String(repeating: "e", count: 64)]
+        press(link, until: { yes.exists })
+        XCTAssertTrue(yes.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
     func testProjectCanvasAfterPairingAndNewDMSigningBoundary() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-baseURL", "http://127.0.0.1:18770"]
