@@ -199,7 +199,8 @@ struct PushNavigation: ViewModifier {
                 if phase == .active { Task { await push.sync(store) } }
             }
             .onOpenURL { url in
-                // Needs-you widget (and CarPlay dashboard) taps open the app on that thread.
+                // Needs-you widget (and CarPlay dashboard) taps, and links in other apps,
+                // open the app on that thread.
                 if let rootId = NeedsYouLink.rootId(from: url) {
                     ThreadTrace.shared.record(.link, rootId)
                     push.pendingRootId = rootId
@@ -238,8 +239,14 @@ struct PushNavigation: ViewModifier {
             ThreadTrace.shared.record(.superseded, rootId, screen: Self.viewing(path))
             return
         }
-        guard let thread = store.payload?.threads.first(where: { $0.rootId == rootId }) else { return }
-        path = [.thread(thread)]
+        guard let payload = store.payload else { return }
+        if let thread = payload.threads.first(where: { $0.rootId == rootId }) {
+            path = [.thread(thread)]
+        } else if NostrIdentity.validPubkey(rootId) {
+            // Settled threads leave the list after a week; a saved link still opens them.
+            // The id goes into a request, so it must be a full lowercase hex id.
+            path = [.focusedThread(rootId: rootId, eventId: nil)]
+        }
     }
 }
 

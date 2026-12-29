@@ -13,7 +13,8 @@ struct RootView: View {
         case settings
         case filtered(HiveFilter)
         case message(ThreadEvent, rootId: String, names: [String], isOwner: Bool)
-        case focusedThread(rootId: String, eventId: String)
+        /// Opened by id: at a search hit, or at the newest message when `eventId` is nil.
+        case focusedThread(rootId: String, eventId: String?)
         case projects
         case quiet
         case desktop
@@ -94,12 +95,29 @@ struct RootView: View {
         // never covers the navigation bar or a thread's action bar.
         .safeAreaInset(edge: .bottom, spacing: 0) { AgentReplyBanner(path: $path) }
         #endif
+        #if HIVE2
+        .environment(\.openURL, OpenURLAction { openInHive($0) })
+        #endif
         #if os(iOS) && HIVE2
         .modifier(PushNavigation(path: $path))
         .modifier(NewThreadLinkNavigation())
         #endif
       }
     }
+
+    #if HIVE2
+    /// A thread link tapped inside Hive stays in Hive. The system would send the app's own
+    /// https links to the browser, and the Mac app registers no link scheme.
+    private func openInHive(_ url: URL) -> OpenURLAction.Result {
+        guard let rootId = NeedsYouLink.rootId(from: url), NostrIdentity.validPubkey(rootId) else { return .systemAction }
+        #if os(iOS)
+        PushCenter.shared.pendingRootId = rootId
+        #else
+        path = [.focusedThread(rootId: rootId, eventId: nil)]
+        #endif
+        return .handled
+    }
+    #endif
 
     static func viewingRootId(for path: [Route]) -> String? {
         switch path.last {
