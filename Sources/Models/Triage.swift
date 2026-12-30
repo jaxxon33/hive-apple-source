@@ -375,8 +375,67 @@ enum Dates {
     }()
     private static let plain = ISO8601DateFormatter()
 
+    /// Lists sort by these dates on every redraw, so typing and scrolling wait on this.
+    /// The formatters take about 0.1 ms each time; read the usual shape directly.
     static func parse(_ text: String) -> Date? {
-        withFraction.date(from: text) ?? plain.date(from: text)
+        fast(text) ?? withFraction.date(from: text) ?? plain.date(from: text)
+    }
+
+    /// `2026-12-30T10:11:18+00:00`, with an optional fraction, and `Z` or `±HH:MM`.
+    /// Nil for anything else, which the formatters then judge.
+    static func fast(_ text: String) -> Date? {
+        var text = text
+        return text.withUTF8 { bytes -> Date? in
+            func number(_ start: Int, _ length: Int) -> Int? {
+                guard start + length <= bytes.count else { return nil }
+                var value = 0
+                for index in start..<start + length {
+                    guard (48...57).contains(bytes[index]) else { return nil }
+                    value = value * 10 + Int(bytes[index] - 48)
+                }
+                return value
+            }
+            func has(_ character: Unicode.Scalar, at index: Int) -> Bool {
+                index < bytes.count && bytes[index] == UInt8(ascii: character)
+            }
+            guard has("-", at: 4), has("-", at: 7), has("T", at: 10), has(":", at: 13), has(":", at: 16),
+                  let year = number(0, 4), let month = number(5, 2), let day = number(8, 2),
+                  let hour = number(11, 2), let minute = number(14, 2), let second = number(17, 2),
+                  year >= 1970, (1...12).contains(month), hour < 24, minute < 60, second < 60 else { return nil }
+            let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+            let lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+            guard (1...lengths[month - 1]).contains(day) else { return nil }
+
+            // Whole milliseconds, like the formatter.
+            var index = 19, milliseconds = 0
+            if has(".", at: index) {
+                index += 1
+                let start = index
+                while index < bytes.count, (48...57).contains(bytes[index]) {
+                    if index - start < 3 { milliseconds = milliseconds * 10 + Int(bytes[index] - 48) }
+                    index += 1
+                }
+                guard index - start >= 3 else { return nil }
+            }
+
+            var offset = 0
+            if has("Z", at: index) {
+                index += 1
+            } else {
+                guard has("+", at: index) || has("-", at: index), has(":", at: index + 3),
+                      let hours = number(index + 1, 2), let minutes = number(index + 4, 2),
+                      hours < 24, minutes < 60 else { return nil }
+                offset = (hours * 60 + minutes) * (has("-", at: index) ? -60 : 60)
+                index += 6
+            }
+            guard index == bytes.count else { return nil }
+
+            let before = year - 1
+            let leapDays = before / 4 - before / 100 + before / 400 - 477 // 477 leap days before 1970
+            let days = (year - 1970) * 365 + leapDays + lengths[..<(month - 1)].reduce(0, +) + day - 1
+            let seconds = days * 86_400 + hour * 3600 + minute * 60 + second - offset
+            return Date(timeIntervalSince1970: Double(seconds) + Double(milliseconds) / 1000)
+        }
     }
 
     static func relative(_ text: String, now: Date = Date()) -> String {
