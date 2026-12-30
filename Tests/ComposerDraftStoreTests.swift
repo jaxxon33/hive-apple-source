@@ -51,6 +51,28 @@ final class ComposerDraftStoreTests: XCTestCase {
         XCTAssertEqual(d.data(forKey: ComposerDraftStore.key(baseURL: "b", channelId: "c", rootId: "r")), existing)
     }
 
+    func testVoiceReplyPreservesUnreadableDrafts() {
+        let d = defaults()
+        let key = ComposerDraftStore.key(baseURL: "b", channelId: "c", rootId: "r")
+        for raw in ["{", "[]", "{}", #"{"text":42,"recipients":[]}"#,
+                    #"{"text":"keep","recipients":["first",1]}"#] {
+            let original = Data(raw.utf8)
+            d.set(original, forKey: key)
+            XCTAssertFalse(ComposerDraftStore.saveVoiceReply(defaults: d, baseURL: "b", channelId: "c",
+                                                             rootId: "r", recipient: "pk", text: "voice"))
+            XCTAssertEqual(d.data(forKey: key), original)
+        }
+    }
+
+    func testVoiceReplyPreservesAnUnexpectedStorageType() {
+        let d = defaults()
+        let key = ComposerDraftStore.key(baseURL: "b", channelId: "c", rootId: "r")
+        d.set("existing draft", forKey: key)
+        XCTAssertFalse(ComposerDraftStore.saveVoiceReply(defaults: d, baseURL: "b", channelId: "c",
+                                                         rootId: "r", recipient: "pk", text: "voice"))
+        XCTAssertEqual(d.string(forKey: key), "existing draft")
+    }
+
     func testNullPendingIsNotPending() {
         let existing = #"{"text":"x","recipients":[],"pending":null}"#.data(using: .utf8)
         XCTAssertNotNil(ComposerDraftStore.merged(existing: existing, recipient: "a", text: "hi"))

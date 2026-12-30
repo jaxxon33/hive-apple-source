@@ -9,16 +9,21 @@ enum ComposerDraftStore {
     }
 
     /// The draft after adding a dictated reply. Existing text stays, the reply follows it on
-    /// a new paragraph, and the recipient is added. Nil when the existing draft holds a
-    /// signed message waiting to send: it must not be edited behind its back.
+    /// a new paragraph, and the recipient is added. Leave unreadable drafts and
+    /// signed messages waiting to send untouched.
     static func merged(existing: Data?, recipient: String, text: String) -> Data? {
         var draft: [String: Any] = [:]
-        if let existing, let object = try? JSONSerialization.jsonObject(with: existing) as? [String: Any] {
+        var before = ""
+        var recipients: [String] = []
+        if let existing {
+            guard let object = try? JSONSerialization.jsonObject(with: existing) as? [String: Any],
+                  let body = object["text"] as? String,
+                  let selected = object["recipients"] as? [String] else { return nil }
+            if let pending = object["pending"], !(pending is NSNull) { return nil }
             draft = object
+            before = body
+            recipients = selected
         }
-        if let pending = draft["pending"], !(pending is NSNull) { return nil }
-        let before = (draft["text"] as? String) ?? ""
-        var recipients = (draft["recipients"] as? [String]) ?? []
         if !recipients.contains(recipient) { recipients.append(recipient) }
         draft["text"] = before.isEmpty ? text : before + "\n\n" + text
         draft["recipients"] = recipients
@@ -40,7 +45,9 @@ enum ComposerDraftStore {
     static func saveVoiceReply(defaults: UserDefaults = .standard, baseURL: String, channelId: String,
                                rootId: String, recipient: String, text: String) -> Bool {
         let key = key(baseURL: baseURL, channelId: channelId, rootId: rootId)
-        guard let data = merged(existing: defaults.data(forKey: key), recipient: recipient, text: text) else { return false }
+        let stored = defaults.object(forKey: key)
+        guard stored == nil || stored is Data,
+              let data = merged(existing: stored as? Data, recipient: recipient, text: text) else { return false }
         defaults.set(data, forKey: key)
         return true
     }
