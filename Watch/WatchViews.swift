@@ -65,7 +65,7 @@ struct NeedsYouList: View {
                             .accessibilityIdentifier("watch.row.\(item.rootId)")
                     }
                 } else {
-                    Text("Open Hive 2 on your iPhone to load.").foregroundStyle(.secondary)
+                    Text("Open Hive on your iPhone to load.").foregroundStyle(.secondary)
                 }
             } header: {
                 // Long-press the header for the hidden "Phone test".
@@ -86,7 +86,7 @@ struct NeedsYouList: View {
                     }
             }
         }
-        .navigationTitle("Hive 2")
+        .navigationTitle("Hive")
     }
 }
 

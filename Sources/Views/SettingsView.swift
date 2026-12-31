@@ -107,6 +107,7 @@ struct SettingsView: View {
                                 try DeviceToken.clearChecked(for: server)
                                 let defaults = UserDefaults.standard
                                 for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("hive2.draft." + server.absoluteString + ".") || key.hasPrefix("hive2.tool." + server.absoluteString + ".") || key.hasPrefix("hive2.hosted.create." + server.absoluteString + ".") || key == "hive2.projectDraft." + server.absoluteString || key == SelfHosting.identityPreference(server) { defaults.removeObject(forKey: key) }
+                                ServerTrust.invalidateCache()
                                 try ServerBinding.writeShared(ServerTrust.key(server), ServerTrust.Pin(installation: current.installPubkey, owner: current.owner))
                                 defaults.set(!current.claimed, forKey: "hive2.setup.pending." + server.absoluteString)
                                 reviewedStatus = nil; reviewedServer = nil
@@ -168,6 +169,11 @@ struct SettingsView: View {
                 SigningSettingsView()
                 TVPosterManagementView()
                 DeviceManagementView()
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Privacy & support").hiveFont(.headline)
+                    Link("Privacy policy", destination: URL(string: "https://github.com/jaxxon33/hive-apple-source/blob/main/PRIVACY.md")!)
+                    Link("Support: paul@x.net.au", destination: URL(string: "mailto:paul@x.net.au")!)
+                }
                 #elseif HIVE2 && os(tvOS)
                 FeedbackSettingsView()
                 TVPostingSettingsView()
@@ -180,7 +186,7 @@ struct SettingsView: View {
         #if os(macOS)
         return "Approve and revoke devices under Paired devices below."
         #else
-        return "Approve and revoke access in Hive 2 Settings on your iPhone, iPad or Mac."
+        return "Approve and revoke access in Hive Settings on your iPhone, iPad or Mac."
         #endif
     }
 
@@ -188,7 +194,7 @@ struct SettingsView: View {
         #if os(macOS)
         return "Enter this code under Paired devices below to approve access."
         #else
-        return "Enter this code in Hive 2 Settings on your iPhone, iPad or Mac to approve access."
+        return "Enter this code in Hive Settings on your iPhone, iPad or Mac to approve access."
         #endif
     }
 
@@ -196,7 +202,7 @@ struct SettingsView: View {
         switch store.scope {
         case "triage": return "Paired as \(store.deviceLabel ?? "this device"): view + settle/snooze."
         case "view": return "Paired as \(store.deviceLabel ?? "this device"): view only."
-        default: return "Buzz access: read-only. Connect to Buzz to enable settle and snooze. Xcode pairing allows app installation; it does not grant Buzz access."
+        default: return "Read-only access. Pair this device to enable settle and snooze."
         }
     }
 

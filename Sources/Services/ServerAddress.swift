@@ -164,7 +164,14 @@ struct ServerSetupStatus: Codable {
 }
 
 enum ServerTrust {
-    struct Pin: Codable { let installation: String?; let owner: String? }
+    private static let cache = ServerTrustCache()
+    static func invalidateCache() { cache.invalidate() }
+    static func observe(_ response: URLResponse) {
+        guard let code = (response as? HTTPURLResponse)?.statusCode else { return }
+        if code == 401 || code == 403 { invalidateCache() }
+    }
+
+    struct Pin: Codable, Equatable, Sendable { let installation: String?; let owner: String? }
     enum Failure: LocalizedError {
         case unavailable(Int), identityChanged, malformed, storage(OSStatus)
         var errorDescription: String? {
@@ -181,7 +188,12 @@ enum ServerTrust {
         try ServerBinding.readShared(key(server), as: Pin.self)
     }
     static func fetch(_ server: URL) async throws -> ServerSetupStatus {
+        do { return try await requestStatus(server) }
+        catch { invalidateCache(); throw error }
+    }
+    private static func requestStatus(_ server: URL) async throws -> ServerSetupStatus {
         var request = URLRequest(url: server.appendingPathComponent("api/setup/status"))
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 10; request.httpShouldHandleCookies = false
         let (data, response) = try await HiveTransport.session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -195,9 +207,13 @@ enum ServerTrust {
         guard (status.installPubkey.map(valid) == true || (status.ownerSource == "config" && status.installPubkey == nil && status.claimed)), status.capabilities.bootstrap.contains("setup-status-v1"), !status.claimed || status.owner.map(valid) == true else { throw Failure.malformed }
     }
     static func compare(_ pin: Pin, _ status: ServerSetupStatus) throws {
-        guard pin.installation == status.installPubkey, pin.owner == status.owner else { throw Failure.identityChanged }
+        guard pin.installation == status.installPubkey, pin.owner == status.owner else {
+            invalidateCache()
+            throw Failure.identityChanged
+        }
     }
     static func remember(_ server: URL, status: ServerSetupStatus, claimingOwner: String? = nil) throws {
+        invalidateCache()
         if let previous = try pin(server) {
             if previous.owner == nil, status.owner == claimingOwner, claimingOwner != nil {
                 guard previous.installation == status.installPubkey else { throw Failure.identityChanged }
@@ -207,6 +223,55 @@ enum ServerTrust {
     }
     static func verify(_ server: URL) async throws {
         guard let pin = try pin(server) else { return } // Existing private installations retain their explicitly bound connection.
-        try compare(pin, await fetch(server))
+        let key = ServerTrustCache.Key(origin: try ServerAddress.normalize(server.absoluteString),
+                                       installation: pin.installation, owner: pin.owner)
+        try await cache.verify(key) { try compare(pin, await fetch(server)) }
+        guard try self.pin(server) == pin else { invalidateCache(); throw Failure.identityChanged }
+        try Task.checkCancellation()
+    }
+}
+
+// Invalidation must take effect synchronously, even from non-async sign-out
+// and foreground callbacks. Older in-flight checks cannot restore a stale hit.
+actor ServerTrustCache {
+    struct Key: Hashable, Sendable {
+        let origin: String
+        let installation: String?
+        let owner: String?
+    }
+    private final class Generation: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: UInt64 = 0
+        var current: UInt64 { lock.withLock { value } }
+        func advance() { lock.withLock { value &+= 1 } }
+    }
+    private let generation = Generation()
+    private let ttl: Duration
+    private var verified: (Key, UInt64, ContinuousClock.Instant)?
+    private var flights: [Key: (UInt64, Task<Void, Error>)] = [:]
+
+    init(ttl: Duration = .seconds(60)) { self.ttl = ttl }
+    nonisolated func invalidate() { generation.advance() }
+
+    func verify(_ key: Key, fetch: @escaping @Sendable () async throws -> Void) async throws {
+        let version = generation.current
+        if let (saved, revision, expiry) = verified, saved == key, revision == version,
+           ContinuousClock.now < expiry { return }
+        if let (revision, task) = flights[key], revision == version {
+            try await task.value
+            guard generation.current == version else { throw CancellationError() }
+            return
+        }
+        let task = Task { try await fetch() }
+        flights[key] = (version, task)
+        defer { if flights[key]?.0 == version { flights[key] = nil } }
+        do {
+            try await task.value
+            guard generation.current == version else { throw CancellationError() }
+            verified = (key, version, ContinuousClock.now.advanced(by: ttl))
+        } catch {
+            if generation.current == version { verified = nil }
+            throw error
+        }
     }
 }

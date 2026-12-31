@@ -293,6 +293,7 @@ enum SigningKeychain {
     }
 
     static func remove(server: URL? = ServerBinding.selected) throws {
+        ServerTrust.invalidateCache()
         #if os(macOS)
         MacSigningApproval.shared.end()
         #endif

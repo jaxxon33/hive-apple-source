@@ -28,7 +28,7 @@ final class ShareModel: ObservableObject {
         do {
             guard let preferences = ShareStorage.read("preferences", as: ShareStorage.Preferences.self),
                   let base = URL(string: preferences.server), ["http", "https"].contains(base.scheme ?? "") else {
-                throw ShareFailure.message("Open Hive 2 once to connect this share extension.")
+                throw ShareFailure.message("Open Hive once to connect this share extension.")
             }
             self.preferences = preferences
             let incoming = try await sharedURL(context)
@@ -156,7 +156,7 @@ struct ShareForm: View {
             HStack {
                 Button("Cancel") { model.save(); context.completeRequest(returningItems: nil) }
                     .disabled(model.busy)
-                Spacer(); Text("Share to Hive 2").font(.headline); Spacer()
+                Spacer(); Text("Share to Hive").font(.headline); Spacer()
                 Button(model.pending == nil ? "Send" : "Retry Send") { model.send { context.completeRequest(returningItems: nil) } }
                     .disabled(!model.canSend)
             }.padding()
@@ -185,7 +185,7 @@ struct ShareForm: View {
                     }
                 }
                 if let error = model.error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
-                if model.projects.isEmpty && !model.loading { Text("No projects available. Create or join one in Hive 2 first.") }
+                if model.projects.isEmpty && !model.loading { Text("No projects available. Create or join one in Hive first.") }
             }
         }
         .onChange(of: model.note) { _, _ in model.save() }

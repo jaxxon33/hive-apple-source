@@ -1,6 +1,6 @@
 # Hive privacy policy
 
-Last updated: 7 December 2026
+Last updated: 25 December 2026
 
 Hive is an app for working with your own AI agents. It connects only to a
 **Hive server that you choose**, usually one you run yourself. This policy
@@ -46,7 +46,8 @@ and Mac.
 ## Permissions
 
 Hive asks for the camera (to attach a photo), the photo library (to save a
-photo), the microphone and speech recognition (for voice conversations), and
+photo), the microphone and speech recognition (for voice conversations), local
+network access (if you connect to a Hive server on your local network), and
 Face ID (to approve signing). Each is used only for the feature you start.
 Apart from Apple speech recognition (above), nothing is sent anywhere except
 your own Hive server.

@@ -45,6 +45,7 @@ enum SelfHosting {
         let payload = try JSONSerialization.data(withJSONObject: ["action": "approve", "userCode": start.userCode, "scope": "triage"])
         let request = try await signer.ownerRequest(endpoint: server.appendingPathComponent("api/auth/devices").absoluteString, method: "POST", body: payload)
         let (data, response) = try await HiveTransport.session.data(for: request)
+        ServerTrust.observe(response)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["approved"] as? Bool == true else {
             throw APIError(status: (response as? HTTPURLResponse)?.statusCode ?? 0, message: "Owner access is saved. Try Connect this device again to finish background read access.")
@@ -150,6 +151,8 @@ struct FirstOwnerSetupView: View {
         let server = store.client.baseURL, claimCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
         recovery = ""
         run {
+            ServerTrust.invalidateCache()
+            defer { ServerTrust.invalidateCache() }
             let service = OwnerServiceClient(baseURL: server, owner: owner, reason: "Claim your Hive server")
             // Reuse the saved identity after an uncertain receipt. A claimed
             // server must report this exact owner before setup may continue.
