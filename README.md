@@ -34,8 +34,15 @@ first owner and send your first message.
 
 ## Test
 
-Run the **Hive2Pad** scheme's test action against an available iOS
-simulator. UI tests use the supplied fixtures in `Tests/`. For signed
+The UI tests need local test servers. Start them in a second terminal and
+leave them running:
+
+```sh
+scripts/start-test-servers.sh
+```
+
+Without them, the tests stall at the first UI test. Then run the **Hive2Pad**
+scheme's test action against an available iOS simulator. For signed
 macOS UI tests, use **Hive2MacUITestHost** to keep the fixture's state
 and Keychain namespace separate from the installed app.
 
