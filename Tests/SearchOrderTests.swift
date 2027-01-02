@@ -22,4 +22,12 @@ final class SearchOrderTests: XCTestCase {
         let rows = SearchHit.newestPerThread([hit("x", root: "X", channel: "a", at: at), hit("y", root: "Y", channel: "b", at: at)])
         XCTAssertEqual(rows.map(\.eventId), ["x", "y"])
     }
+
+    func testStatusAnnouncementCoversZeroSingularPluralAndErrors() {
+        XCTAssertEqual(SearchHit.statusAnnouncement(displayedCount: 0, error: nil), "No matches.")
+        XCTAssertEqual(SearchHit.statusAnnouncement(displayedCount: 1, error: nil), "1 match.")
+        XCTAssertEqual(SearchHit.statusAnnouncement(displayedCount: 4, error: nil), "4 matches.")
+        XCTAssertEqual(SearchHit.statusAnnouncement(displayedCount: 0, error: "Network offline"), "Network offline")
+        XCTAssertEqual(SearchHit.statusAnnouncement(displayedCount: 2, error: ""), "2 matches.")
+    }
 }
