@@ -23,21 +23,44 @@ struct SearchSheet: View {
                 Button("Close") { dismiss() }
                     .accessibilityIdentifier("search-close")
             }
-            TextField("Search messages", text: $query)
+            HStack(spacing: 8) {
+                TextField("Search messages", text: $query)
+                    #if os(iOS) || os(macOS)
+                    .textFieldStyle(.roundedBorder)
+                    #endif
+                    .hiveNoAutocapitalization()
+                    .onSubmit { schedule() }
+                    .onChange(of: query) { _, _ in schedule() }
+                    .accessibilityIdentifier("hive-search-field")
+                    .focused($fieldFocused)
+                    // Ready to type as soon as Search opens.
+                    .task { fieldFocused = true }
                 #if os(iOS) || os(macOS)
-                .textFieldStyle(.roundedBorder)
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                        fieldFocused = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                            #if os(iOS)
+                            .frame(minWidth: 44, minHeight: 44)
+                            #else
+                            .frame(minWidth: 28, minHeight: 28)
+                            #endif
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+                    .accessibilityIdentifier("hive-search-clear")
+                }
                 #endif
-                .hiveNoAutocapitalization()
-                .onSubmit { schedule() }
-                .onChange(of: query) { _, _ in schedule() }
-                .accessibilityIdentifier("hive-search-field")
-                .focused($fieldFocused)
-                // Ready to type as soon as Search opens.
-                .task { fieldFocused = true }
+            }
             if let error {
                 Text(error).foregroundStyle(.red)
             } else if searching {
                 ProgressView()
+                    .accessibilityLabel("Searching")
             } else if query.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 {
                 Text("Type at least two letters.").foregroundStyle(.secondary)
             } else if results.isEmpty {
@@ -108,11 +131,19 @@ struct SearchSheet: View {
             guard !Task.isCancelled, gen == requestGen else { return }
             results = found
             searching = false
+            let displayed = rootId == nil ? SearchHit.newestPerThread(found).count : found.count
+            announceStatus(SearchHit.statusAnnouncement(displayedCount: displayed, error: nil))
         } catch {
             guard !Task.isCancelled, gen == requestGen else { return }
-            self.error = error.localizedDescription
+            let message = error.localizedDescription
+            self.error = message
             results = []
             searching = false
+            announceStatus(SearchHit.statusAnnouncement(displayedCount: 0, error: message))
         }
+    }
+
+    private func announceStatus(_ message: String) {
+        AccessibilityNotification.Announcement(message).post()
     }
 }

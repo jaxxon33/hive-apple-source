@@ -321,6 +321,16 @@ extension SearchHit {
         var seen = Set<String>()
         return ordered.filter { seen.insert($0.rootId).inserted }
     }
+
+    /// Concise VoiceOver announcement when a search finishes or fails.
+    static func statusAnnouncement(displayedCount: Int, error: String?) -> String {
+        if let error, !error.isEmpty { return error }
+        switch displayedCount {
+        case 0: return "No matches."
+        case 1: return "1 match."
+        default: return "\(displayedCount) matches."
+        }
+    }
 }
 
 struct ThreadEvent: Decodable, Identifiable, Hashable {
