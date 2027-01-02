@@ -306,8 +306,11 @@ enum Desktop {
         return true
     }
 
-    static func resumeNote(_ status: Status?) -> String? {
+    static func resumeNote(_ status: Status?, secureControlAvailable: Bool = false) -> String? {
         guard let status, status.state == "stopped", !status.resumeAvailable else { return nil }
+        if secureControlAvailable, let raw = status.controlOrigin, DesktopControlAddress.origin(raw) != nil {
+            return "Use Secure control to start the desktop or enter private details."
+        }
         return "The owner resumes this on the desktop host."
     }
 
