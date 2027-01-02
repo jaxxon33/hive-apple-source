@@ -124,6 +124,16 @@ final class VoiceConversationTests: XCTestCase {
 
     // MARK: Settle and Snooze
 
+    func testSetAndSetItAliasesSettleWithoutMatchingNegationsOrLongerPhrases() {
+        XCTAssertEqual(VoiceGrammar.command("set"), .settle)
+        XCTAssertEqual(VoiceGrammar.command("Set."), .settle)
+        XCTAssertEqual(VoiceGrammar.command("set it"), .settle)
+        XCTAssertEqual(VoiceGrammar.command("Set it!"), .settle)
+        for bad in ["don't set it", "not set", "set it up", "set a timer", "settle or not"] {
+            XCTAssertNil(VoiceGrammar.command(bad), bad)
+        }
+    }
+
     func testUnclearCommandsNeverSettleOrSnooze() {
         for text in ["don't settle", "not settled", "please do not snooze tomorrow", "snooze two hours", "snooze for half an hour"] {
             var c = conversation()
