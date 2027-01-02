@@ -82,7 +82,12 @@ struct DesktopScreen: View {
                     .accessibilityIdentifier("desktop-resume")
             }
             #endif
-            if let resume = Desktop.resumeNote(store.desktop) {
+            #if os(iOS) || os(macOS)
+            let secureControlAvailable = true
+            #else
+            let secureControlAvailable = false
+            #endif
+            if let resume = Desktop.resumeNote(store.desktop, secureControlAvailable: secureControlAvailable) {
                 Text(resume).hiveFont(.caption).foregroundStyle(.secondary)
             }
             if busy { ProgressView() }

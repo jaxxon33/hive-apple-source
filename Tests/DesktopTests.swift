@@ -71,7 +71,32 @@ final class DesktopTests: XCTestCase {
         let allowed = try XCTUnwrap(decoded(#"{"enabled":true,"state":"stopped","epoch":"epoch-1","gen":4,"resume_available":true}"#))
         XCTAssertTrue(Desktop.canResume(allowed, ownerApp: true))
         XCTAssertNil(Desktop.resumeNote(allowed))
+        XCTAssertNil(Desktop.resumeNote(allowed, secureControlAvailable: true))
         XCTAssertNil(Desktop.resumeNote(status(state: "agent", resumeAvailable: false)))
+    }
+
+    func testStoppedHintMentionsSecureControlWhenAvailableAndValid() throws {
+        let withControl = try XCTUnwrap(decoded(#"{"enabled":true,"state":"stopped","epoch":"epoch-1","gen":4,"control_origin":"https://worker.test"}"#))
+        XCTAssertEqual(
+            Desktop.resumeNote(withControl, secureControlAvailable: true),
+            "Use Secure control to start the desktop or enter private details."
+        )
+        XCTAssertEqual(
+            Desktop.resumeNote(withControl, secureControlAvailable: false),
+            "The owner resumes this on the desktop host."
+        )
+
+        let invalidControl = try XCTUnwrap(decoded(#"{"enabled":true,"state":"stopped","epoch":"epoch-1","gen":4,"control_origin":"http://worker.test/path"}"#))
+        XCTAssertEqual(
+            Desktop.resumeNote(invalidControl, secureControlAvailable: true),
+            "The owner resumes this on the desktop host."
+        )
+
+        let resumable = try XCTUnwrap(decoded(#"{"enabled":true,"state":"stopped","epoch":"epoch-1","gen":4,"resume_available":true,"control_origin":"https://worker.test"}"#))
+        XCTAssertNil(Desktop.resumeNote(resumable, secureControlAvailable: true))
+
+        let running = try XCTUnwrap(decoded(#"{"enabled":true,"state":"agent","epoch":"epoch-1","gen":4,"control_origin":"https://worker.test"}"#))
+        XCTAssertNil(Desktop.resumeNote(running, secureControlAvailable: true))
     }
 
     func testFaultsStayVisibleWithoutPressingStop() throws {
