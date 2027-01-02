@@ -23,6 +23,20 @@ struct VoiceListenPolicy: Equatable {
             return VoiceListenPolicy(noSpeechTimeout: 10, silenceWindow: 2.0, maxDuration: 60)
         }
     }
+
+    /// Words the recognizer should expect. Without them it can miss a short "settle" said on its own.
+    static func contextualStrings(for mode: VoiceListenMode) -> [String] {
+        switch mode {
+        case .command:
+            return ["next", "previous", "repeat", "open", "reply", "settle", "snooze", "stop"]
+        case .snoozeChoice:
+            return ["1 hour", "tomorrow", "Monday"]
+        case .confirm:
+            return ["send", "send it", "yes", "cancel"]
+        case .dictation:
+            return []
+        }
+    }
 }
 
 /// Neither Speech framework tells us when someone stops talking. This watches the

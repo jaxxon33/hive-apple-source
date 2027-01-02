@@ -102,4 +102,14 @@ final class VoiceSpeechPolicyTests: XCTestCase {
         XCTAssertFalse(VoiceRecognizerPlan.unavailable(.languageUnsupported).isUsable)
         XCTAssertFalse(VoiceRecognizerPlan.unavailable(.languageUnsupported).isOnDevice)
     }
+
+    func testContextualStringsBiasExpectedTalkCommands() {
+        let commands = VoiceListenPolicy.contextualStrings(for: .command)
+        XCTAssertTrue(commands.contains("settle"))
+        XCTAssertTrue(commands.contains("snooze"))
+        XCTAssertTrue(commands.contains("next"))
+        XCTAssertEqual(VoiceListenPolicy.contextualStrings(for: .snoozeChoice), ["1 hour", "tomorrow", "Monday"])
+        XCTAssertEqual(VoiceListenPolicy.contextualStrings(for: .confirm), ["send", "send it", "yes", "cancel"])
+        XCTAssertTrue(VoiceListenPolicy.contextualStrings(for: .dictation).isEmpty)
+    }
 }

@@ -152,6 +152,8 @@ enum VoiceGrammar {
         let heard = words(text)
         guard !heard.isEmpty, heard.count <= 6 else { return nil }
         if heard == ["thats", "all"] || heard == ["that", "is", "all"] { return .stop }
+        // Recognizers can hear a lone "settle" as "set".
+        if heard == ["set"] || heard == ["set", "it"] { return .settle }
         var kinds: [String] = []
         for word in heard {
             let kind: String?

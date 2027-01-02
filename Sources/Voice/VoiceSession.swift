@@ -167,7 +167,11 @@ final class VoiceSession: ObservableObject {
             status = Self.listening(listen.mode)
             activity = .listening(listen.mode)
             FeedbackEngine.shared.play(.voiceStart)
-            let result = await listener.listen(mode: listen.mode, setup: setup)
+            let result = await listener.listen(
+                mode: listen.mode,
+                setup: setup,
+                contextualStrings: VoiceListenPolicy.contextualStrings(for: listen.mode)
+            )
             FeedbackEngine.shared.play(.voiceStop)
             guard !Task.isCancelled else { return .stop }
             switch result {
