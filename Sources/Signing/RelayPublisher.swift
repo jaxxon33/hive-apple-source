@@ -190,6 +190,10 @@ struct RelayPublisher {
     func submit(_ request: URLRequest, event: SignedNostrEvent) async throws {
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        try Self.interpretReceipt(status: status, data: data, event: event)
+    }
+
+    static func interpretReceipt(status: Int, data: Data, event: SignedNostrEvent) throws {
         guard (200..<300).contains(status) else {
             let error = (try? JSONDecoder().decode([String: String].self, from: data))?["error"]
             throw PublishFailure.refused(error ?? "Relay request failed (HTTP \(status)). Your draft is saved.")
@@ -201,19 +205,20 @@ struct RelayPublisher {
         }
         guard let receipt = try? JSONDecoder().decode(Receipt.self, from: data),
               receipt.event_id == event.id else { throw PublishFailure.unexpectedResponse }
+        if receipt.accepted { return }
         // Relay admin commands are not stored. After a lost revoke receipt,
         // an exact absent-member refusal confirms the desired final state.
         // The receipt ID must already match; no other refusal completes a send.
-        if !receipt.accepted, event.kind == 9031, event.content.isEmpty,
+        if event.kind == 9031, event.content.isEmpty,
            event.tags.count == 1, event.tags[0].count == 2, event.tags[0][0] == "p",
            NostrIdentity.validPubkey(event.tags[0][1]),
            Self.alreadyRemoved(message: receipt.message, pubkey: event.tags[0][1]) { return }
-        guard receipt.accepted else {
-            if event.kind == 9007, receipt.message == "duplicate: channel already exists" {
-                throw PublishFailure.duplicateProject
-            }
-            throw PublishFailure.refused(receipt.message ?? "The relay refused this event. Your draft is saved.")
+        if event.kind == 9007, receipt.message == "duplicate: channel already exists" {
+            throw PublishFailure.duplicateProject
         }
+        // The relay already has this exact event (matching id): it is delivered.
+        if event.kind != 9007, receipt.message?.hasPrefix("duplicate:") == true { return }
+        throw PublishFailure.refused(receipt.message ?? "The relay refused this event. Your draft is saved.")
     }
 }
 

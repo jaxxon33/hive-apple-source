@@ -546,7 +546,7 @@ final class SigningTests: XCTestCase {
         }
     }
 
-    func testDuplicateReceiptIsOnlyProjectConfirmation() async throws {
+    func testDuplicateReceiptConfirmsMatchingNon9007EventAndFlagsDuplicateProject() async throws {
         let key = try key()
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ReceiptProtocol.self]
@@ -561,9 +561,16 @@ final class SigningTests: XCTestCase {
                 var request = try RelayPublisher.request(event: event, key: key, endpoint: config.nip98EventsUrl)
                 request.setValue(mode, forHTTPHeaderField: "X-Test-Receipt")
                 request.setValue(event.id, forHTTPHeaderField: "X-Test-Event-ID")
-                do { try await publisher.submit(request, event: event); XCTFail("A duplicate receipt is not accepted:true") }
-                catch PublishFailure.duplicateProject { XCTAssertTrue(kind == 9007 && mode == "duplicate") }
-                catch { XCTAssertFalse(kind == 9007 && mode == "duplicate") }
+                do {
+                    try await publisher.submit(request, event: event)
+                    XCTAssertTrue(kind == 9 && mode == "duplicate", "Only a matching-ID non-9007 duplicate receipt counts as delivered")
+                } catch PublishFailure.duplicateProject {
+                    XCTAssertTrue(kind == 9007 && mode == "duplicate")
+                } catch PublishFailure.unexpectedResponse {
+                    XCTAssertEqual(mode, "duplicate-mismatch")
+                } catch {
+                    XCTFail("Unexpected error for kind \(kind), mode \(mode): \(error)")
+                }
             }
         }
     }

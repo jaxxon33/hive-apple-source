@@ -65,3 +65,67 @@ final class ChatToolsTests: XCTestCase {
         XCTAssertNil(directory.availableAgents.first?.restartable)
     }
 }
+final class RelayPublisherReceiptTests: XCTestCase {
+    private func signed(kind: Int, tags: [[String]] = [["h", "chan"]], content: String = "hello") throws -> SignedNostrEvent {
+        let key = try P256K.Schnorr.PrivateKey(dataRepresentation: Nsec.decode("nsec1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqps52s3re"))
+        return try SignedNostrEvent.sign(key: key, kind: kind, tags: tags, content: content, at: Date(timeIntervalSince1970: 1_790_000_000))
+    }
+
+    private func receipt(accepted: Bool, eventId: String, message: String? = nil) throws -> Data {
+        var obj: [String: Any] = ["accepted": accepted, "event_id": eventId]
+        if let message { obj["message"] = message }
+        return try JSONSerialization.data(withJSONObject: obj)
+    }
+
+    func testDuplicateReceiptForKind9AndNon9007EventsCountsAsDelivered() throws {
+        let post = try signed(kind: 9)
+        let dupPost = try receipt(accepted: false, eventId: post.id, message: "duplicate: already have this event")
+        XCTAssertNoThrow(try RelayPublisher.interpretReceipt(status: 200, data: dupPost, event: post))
+
+        let reaction = try signed(kind: 7, tags: [["e", post.id], ["p", post.pubkey]], content: "👍")
+        let dupReaction = try receipt(accepted: false, eventId: reaction.id, message: "duplicate: event exists")
+        XCTAssertNoThrow(try RelayPublisher.interpretReceipt(status: 200, data: dupReaction, event: reaction))
+    }
+
+    func testDuplicateReceiptStillRequiresMatchingEventID() throws {
+        let post = try signed(kind: 9)
+        let wrongId = try receipt(accepted: false, eventId: String(repeating: "0", count: 64), message: "duplicate: already have this event")
+        XCTAssertThrowsError(try RelayPublisher.interpretReceipt(status: 200, data: wrongId, event: post)) { error in
+            guard case PublishFailure.unexpectedResponse = error else {
+                return XCTFail("expected unexpectedResponse, got \(error)")
+            }
+        }
+    }
+
+    func testKind9007DuplicateProjectAndNonDuplicateRefusalsStillThrow() throws {
+        let create = try signed(kind: 9007, tags: [["h", "11111111-1111-4111-8111-111111111111"]], content: "")
+        let dupChannel = try receipt(accepted: false, eventId: create.id, message: "duplicate: channel already exists")
+        XCTAssertThrowsError(try RelayPublisher.interpretReceipt(status: 200, data: dupChannel, event: create)) { error in
+            guard case PublishFailure.duplicateProject = error else {
+                return XCTFail("expected duplicateProject, got \(error)")
+            }
+        }
+
+        let dupOther9007 = try receipt(accepted: false, eventId: create.id, message: "duplicate: already have this event")
+        XCTAssertThrowsError(try RelayPublisher.interpretReceipt(status: 200, data: dupOther9007, event: create)) { error in
+            guard case PublishFailure.refused("duplicate: already have this event") = error else {
+                return XCTFail("expected refused, got \(error)")
+            }
+        }
+
+        let post = try signed(kind: 9)
+        let blocked = try receipt(accepted: false, eventId: post.id, message: "blocked: not a member")
+        XCTAssertThrowsError(try RelayPublisher.interpretReceipt(status: 200, data: blocked, event: post)) { error in
+            guard case PublishFailure.refused("blocked: not a member") = error else {
+                return XCTFail("expected refused, got \(error)")
+            }
+        }
+    }
+
+    func testKind9031AlreadyRemovedReceiptStillCountsAsDelivered() throws {
+        let target = String(repeating: "a", count: 64)
+        let revoke = try signed(kind: 9031, tags: [["p", target]], content: "")
+        let absent = try receipt(accepted: false, eventId: revoke.id, message: "error: member not found: \(target)")
+        XCTAssertNoThrow(try RelayPublisher.interpretReceipt(status: 200, data: absent, event: revoke))
+    }
+}
