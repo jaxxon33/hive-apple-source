@@ -152,6 +152,7 @@ struct ComposerView: View {
     }
     private func quickSend(_ prompt: ComposerQuickPrompt) {
         guard canQuickSend(prompt) else { return }
+        FeedbackEngine.shared.play(.choiceTap)
         text = prompt.compose(text: text, recipientTitles: selectedRecipientTitles)
         send()
     }
@@ -439,21 +440,34 @@ struct ComposerView: View {
             async let roster = store.client.members(channelId)
             config = try await settings
             let rosterMembers = try await roster
-            members = rosterMembers
+            let excluded: Set<String>
             #if os(tvOS)
             guard let pubkey = TVPostingKeychain.pubkey else { throw TVPostingError.notEnabled }
             guard let config else { throw TVPostingError.notApproved }
             postingPubkey = try TVPostingPermission.identity(pubkey: pubkey, config: config, members: rosterMembers)
-            members = rosterMembers.filter { $0.pubkey != pubkey && $0.pubkey != config.ownerPubkey }
+            excluded = [pubkey, config.ownerPubkey]
             #else
             postingPubkey = config?.ownerPubkey
-            members = rosterMembers
+            excluded = Set([config?.ownerPubkey].compactMap { $0 })
             #endif
-            if isDirectMessage {
-                members = members.filter { $0.pubkey != postingPubkey }
-                if pending == nil && recipients.isEmpty { recipients = Set(members.map(\.pubkey)) }
+            // You don't message yourself: exclude owner/self tiles in projects and DMs alike.
+            members = RecipientOrder.selectable(
+                rosterMembers,
+                pubkey: \.pubkey,
+                title: \.title,
+                role: \.role,
+                excluding: excluded,
+                uses: store.recipientUses
+            )
+            if pending == nil {
+                let excludedLower = Set(excluded.map { $0.lowercased() })
+                let ownerLower = Set(rosterMembers.filter { $0.role.lowercased() == "owner" }.map { $0.pubkey.lowercased() })
+                recipients = recipients.filter {
+                    let key = $0.lowercased()
+                    return !excludedLower.contains(key) && !ownerLower.contains(key)
+                }
+                if isDirectMessage && recipients.isEmpty { recipients = Set(members.map(\.pubkey)) }
             }
-            members = RecipientOrder.sorted(members, pubkey: \.pubkey, title: \.title, uses: store.recipientUses)
             loaded = true
         } catch { self.error = error.localizedDescription }
     }
@@ -465,7 +479,15 @@ struct ComposerView: View {
     #if os(iOS) || os(macOS)
     /// The person just joined the project: show their tile selected, as if it had been tapped.
     @MainActor private func addedToProject(_ roster: [ChannelMember], pubkey: String) {
-        members = RecipientOrder.sorted(roster, pubkey: \.pubkey, title: \.title, uses: store.recipientUses)
+        let excluded = Set([postingPubkey, config?.ownerPubkey].compactMap { $0 })
+        members = RecipientOrder.selectable(
+            roster,
+            pubkey: \.pubkey,
+            title: \.title,
+            role: \.role,
+            excluding: excluded,
+            uses: store.recipientUses
+        )
         guard let member = members.first(where: { $0.pubkey == pubkey }), !recipients.contains(pubkey) else { return }
         recipients.insert(pubkey)
         text += (text.isEmpty || text.hasSuffix(" ") ? "" : " ") + "@\(member.title) "

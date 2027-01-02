@@ -35,4 +35,45 @@ final class RecipientOrderTests: XCTestCase {
         XCTAssertEqual(RecipientOrder.counts(defaults), ["aa": 2, "bb": 1])
         defaults.removePersistentDomain(forName: "RecipientOrderTests")
     }
+
+    func testSelectableExcludesOwnerByRoleAndSelfPubkey() {
+        struct Member { let pubkey: String; let title: String; let role: String }
+        let roster = [
+            Member(pubkey: "owner-key", title: "Owner", role: "owner"),
+            Member(pubkey: "tv-key", title: "Living Room TV", role: "member"),
+            Member(pubkey: "cc", title: "zed", role: "bot"),
+            Member(pubkey: "aa", title: "Bee", role: "bot"),
+            Member(pubkey: "bb", title: "ant", role: "member"),
+        ]
+        let ios = RecipientOrder.selectable(
+            roster,
+            pubkey: \.pubkey,
+            title: \.title,
+            role: \.role,
+            excluding: ["OWNER-KEY"],
+            uses: ["cc": 4]
+        )
+        XCTAssertEqual(ios.map(\.title), ["zed", "ant", "Bee", "Living Room TV"])
+
+        // tvOS excludes both its own posting key and the owner (even if role were not "owner").
+        let tv = RecipientOrder.selectable(
+            roster,
+            pubkey: \.pubkey,
+            title: \.title,
+            role: \.role,
+            excluding: ["TV-KEY", "owner-key"],
+            uses: [:]
+        )
+        XCTAssertEqual(tv.map(\.title), ["ant", "Bee", "zed"])
+    }
+
+    func testSelectableExcludesOwnerRoleEvenWithoutExplicitPubkey() {
+        struct Member { let pubkey: String; let title: String; let role: String }
+        let roster = [
+            Member(pubkey: "00", title: "Owner", role: "OWNER"),
+            Member(pubkey: "11", title: "Agent", role: "bot"),
+        ]
+        let kept = RecipientOrder.selectable(roster, pubkey: \.pubkey, title: \.title, role: \.role, uses: [:])
+        XCTAssertEqual(kept.map(\.pubkey), ["11"])
+    }
 }

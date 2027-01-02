@@ -11,6 +11,17 @@ enum RecipientOrder {
         return counts(defaults)
     }
 
+    /// Excludes self/owner entries (you don't message yourself) and sorts by recent use, then A–Z.
+    static func selectable<Item>(_ items: [Item], pubkey: (Item) -> String, title: (Item) -> String,
+                                 role: (Item) -> String, excluding pubkeys: Set<String> = [],
+                                 uses: [String: Int] = counts()) -> [Item] {
+        let excluded = Set(pubkeys.map { $0.lowercased() })
+        let filtered = items.filter { item in
+            role(item).lowercased() != "owner" && !excluded.contains(pubkey(item).lowercased())
+        }
+        return sorted(filtered, pubkey: pubkey, title: title, uses: uses)
+    }
+
     static func sorted<Item>(_ items: [Item], pubkey: (Item) -> String, title: (Item) -> String,
                              uses: [String: Int] = counts()) -> [Item] {
         items.sorted {
